@@ -516,7 +516,7 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
                 rowNode.addChildNode(factory.makeLaneDashes())
             }
             for spawn in spawns {
-                let vNode = factory.makeVehicle(spawn.kind, direction: dir)
+                let vNode = factory.makeVehicle(spawn.kind, direction: dir, taxiWagons: level.taxiWagons)
                 vNode.position = SCNVector3(spawn.startX, 0, 0)
                 PartAnimator.spinWheels(of: vNode, speed: speed)
                 rowNode.addChildNode(vNode)
