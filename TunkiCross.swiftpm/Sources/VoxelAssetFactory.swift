@@ -80,6 +80,7 @@ final class VoxelAssetFactory {
         "spectacled_bear": ModelFit(axis: .footprint, size: 0.92),
         "capybara": ModelFit(axis: .footprint, size: 0.88),
         "condor": ModelFit(axis: .x, size: 2.4),
+        "llama": ModelFit(axis: .footprint, size: 0.9),
         "mototaxi_blue": ModelFit(axis: .x, size: 1.8, laneSquash: 0.66),
         "combi_bus": ModelFit(axis: .x, size: 2.7, laneSquash: 0.66),
         "passenger_man": ModelFit(axis: .y, size: 0.62),
