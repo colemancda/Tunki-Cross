@@ -30,6 +30,8 @@ private final class RowRecord {
     var clock: Float = 0
     /// Whether the crossing bell has rung for the train now on its way.
     var bellRung = false
+    /// Whether the horn has sounded for the train now crossing.
+    var hornSounded = false
     
     init(z: Int, lane: LaneType, rootNode: SCNNode) {
         self.z = z
@@ -672,13 +674,21 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         }
         train.node.isHidden = !crossing
         // The crossing bell rings once as the signals start, if the player is close enough to hear it.
+        let nearby = gameState == .playing && abs(record.z - playerGridZ) <= 3
         if running < 0 {
-            if !record.bellRung, gameState == .playing, abs(record.z - playerGridZ) <= 3 {
+            if !record.bellRung, nearby {
                 SoundPlayer.shared.play(.bell)
             }
             record.bellRung = true
+            record.hornSounded = false
         } else {
             record.bellRung = false
+            // The train sounds its horn and rumbles past as it comes into the crossing.
+            if crossing, !record.hornSounded, nearby {
+                SoundPlayer.shared.play(.trainHorn)
+                SoundPlayer.shared.play(.trainPass)
+            }
+            record.hornSounded = true
         }
         let lit = (running < 0 || crossing) && Int(record.clock * 6) % 2 == 0
         for lamp in record.signalLamps {
