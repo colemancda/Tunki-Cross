@@ -36,8 +36,9 @@ enum GameLevel: String, CaseIterable, Identifiable {
         var mergesNeighbours: Bool { self == .cloudForestTree || self == .jungleTree }
     }
 
-    /// The vehicles on the level's roads and how often each comes up: in the jungle no combis and three
-    /// mototaxis for every other vehicle, and in Cusco only one vehicle in ten is a mototaxi.
+    /// The vehicles on the level's roads and how often each comes up: no combis in the Andes, in the
+    /// jungle no combis and three mototaxis for every other vehicle, and in Cusco only one vehicle in
+    /// ten is a mototaxi.
     var vehicleShares: [(kind: VehicleKind, share: Int)] {
         let usual = VehicleKind.allCases.map { (kind: $0, share: $0.share) }
         switch self {
@@ -45,7 +46,8 @@ enum GameLevel: String, CaseIterable, Identifiable {
             let others = usual.filter { $0.kind != .combi && $0.kind != .mototaxi }
             return [(kind: .mototaxi, share: 3 * others.reduce(0) { $0 + $1.share })] + others
         case .cusco: return usual.map { $0.kind == .mototaxi ? (kind: .mototaxi, share: 7) : $0 }
-        case .andes, .coastalDesert, .titicaca: return usual
+        case .andes: return usual.filter { $0.kind != .combi }
+        case .coastalDesert, .titicaca: return usual
         }
     }
 
