@@ -424,6 +424,116 @@ final class VoxelAssetFactory {
     /// How many differently shaped trees are built; each tree picks one.
     private static let treeVariants = 8
 
+    /// What stands on a blocked tile of a safe row in `kind`'s level.
+    func makeScenery(_ kind: GameLevel.Scenery) -> SCNNode {
+        if kind == .cloudForestTree { return makeTree() }
+        let key = "scenery.\(kind)#\(Int.random(in: 0..<Self.treeVariants))"
+        if let cached = templateCache[key] { return cached.clone() }
+        let blocks = Blocks(material: { [unowned self] hex in material(hex: hex, roughness: 0.9) })
+        switch kind {
+        case .cloudForestTree: break
+        case .jungleTree: Self.buildJungleTree(blocks)
+        case .cactus: Self.buildCactus(blocks)
+        case .reeds: Self.buildReeds(blocks)
+        case .eucalyptus: Self.buildEucalyptus(blocks)
+        }
+        let node = blocks.root.flattenedClone()
+        node.castsShadow = true
+        templateCache[key] = node
+        return node.clone()
+    }
+
+    /// Collects chamfered blocks into one node, sharing a material per color.
+    private final class Blocks {
+        let root = SCNNode()
+        private let make: (UInt32) -> SCNMaterial
+        private var made: [UInt32: SCNMaterial] = [:]
+
+        init(material: @escaping (UInt32) -> SCNMaterial) { make = material }
+
+        /// A w × h × l block centered on (x, z) whose bottom is at `y`.
+        func add(_ w: Float, _ h: Float, _ l: Float, _ hex: UInt32, x: Float = 0, y: Float, z: Float = 0) {
+            let box = SCNBox(width: CGFloat(w), height: CGFloat(h), length: CGFloat(l), chamferRadius: CGFloat(min(w, h, l) * 0.06))
+            box.chamferSegmentCount = 1
+            if made[hex] == nil { made[hex] = make(hex) }
+            box.materials = [made[hex]!]
+            let node = SCNNode(geometry: box)
+            node.position = SCNVector3(x, y + h / 2, z)
+            root.addChildNode(node)
+        }
+    }
+
+    /// A tall rainforest tree: a long trunk with buttress roots, a wide dark canopy in two layers
+    /// and a few vines hanging from its edges.
+    private static func buildJungleTree(_ b: Blocks) {
+        let trunk = Float.random(in: 0.6...0.85)
+        b.add(0.2, trunk, 0.2, 0x5D4037, y: 0)
+        for (dx, dz) in [(0.13, 0), (-0.13, 0), (0, 0.13), (0, -0.13)] where Bool.random() {
+            b.add(0.1, 0.18, 0.1, 0x4E342E, x: Float(dx), y: 0, z: Float(dz))
+        }
+        let width = Float.random(in: 0.86...0.96)
+        b.add(width - 0.04, 0.08, width - 0.04, 0x1B5E20, y: trunk)
+        b.add(width, 0.26, width, 0x2E7D32, y: trunk + 0.08)
+        let top = width * Float.random(in: 0.6...0.72)
+        b.add(top, 0.22, top, 0x388E3C, x: Float.random(in: -0.06...0.06), y: trunk + 0.34, z: Float.random(in: -0.06...0.06))
+        b.add(top * 0.6, 0.06, top * 0.6, 0x66BB6A, x: Float.random(in: -0.04...0.04), y: trunk + 0.56)
+        for _ in 0..<Int.random(in: 2...4) {
+            let side: Float = Bool.random() ? 1 : -1
+            let along = Float.random(in: -0.35...0.35)
+            let length = Float.random(in: 0.18...0.36)
+            let (x, z) = Bool.random() ? (side * width * 0.46, along) : (along, side * width * 0.46)
+            b.add(0.04, length, 0.04, 0x33691E, x: x, y: trunk - length + 0.02, z: z)
+        }
+    }
+
+    /// A columnar coastal cactus with one or two arms, ribbed in a lighter green, sometimes in flower.
+    private static func buildCactus(_ b: Blocks) {
+        let height = Float.random(in: 0.62...0.95)
+        b.add(0.28, height, 0.28, 0x5E8C31, y: 0)
+        for (dx, dz) in [(0.0, 0.145), (0.0, -0.145), (0.145, 0.0), (-0.145, 0.0)] {
+            b.add(dx == 0 ? 0.06 : 0.02, height - 0.06, dz == 0 ? 0.06 : 0.02, 0x7DA344, x: Float(dx), y: 0.03, z: Float(dz))
+        }
+        let sides: [Float] = Bool.random() ? [1, -1] : [Bool.random() ? 1 : -1]
+        for side in sides {
+            let at = Float.random(in: 0.22...(height * 0.55))
+            let rise = Float.random(in: 0.18...0.3)
+            b.add(0.16, 0.14, 0.14, 0x5E8C31, x: side * 0.2, y: at, z: 0)
+            b.add(0.14, rise, 0.14, 0x5E8C31, x: side * 0.3, y: at, z: 0)
+        }
+        if Int.random(in: 0..<3) == 0 {
+            b.add(0.12, 0.06, 0.12, 0xF06292, y: height)
+        }
+    }
+
+    /// A clump of totora reeds: thin stalks of different heights, green at the root and straw at the tip.
+    private static func buildReeds(_ b: Blocks) {
+        for _ in 0..<Int.random(in: 7...10) {
+            let x = Float.random(in: -0.3...0.3), z = Float.random(in: -0.3...0.3)
+            let height = Float.random(in: 0.45...0.9)
+            b.add(0.06, height * 0.7, 0.06, 0x8BA048, x: x, y: 0, z: z)
+            b.add(0.06, height * 0.3, 0.06, 0xC9B66B, x: x, y: height * 0.7, z: z)
+            if Bool.random() {
+                b.add(0.08, 0.1, 0.08, 0x8D6E3F, x: x, y: height, z: z)
+            }
+        }
+    }
+
+    /// A slender eucalyptus, as planted round Cusco: a tall pale trunk under a narrow blue-green crown.
+    private static func buildEucalyptus(_ b: Blocks) {
+        let trunk = Float.random(in: 0.55...0.75)
+        b.add(0.16, trunk, 0.16, 0xB8A99A, y: 0)
+        b.add(0.17, 0.12, 0.17, 0x8D7B6A, y: Float.random(in: 0.1...(trunk - 0.2)))
+        var y = trunk
+        var width = Float.random(in: 0.5...0.58)
+        for tier in 0..<3 {
+            let h = Float.random(in: 0.26...0.34)
+            b.add(width, h, width, tier == 1 ? 0x6E9F7F : 0x5E8C70, x: Float.random(in: -0.03...0.03), y: y, z: Float.random(in: -0.03...0.03))
+            y += h
+            width *= 0.78
+        }
+        b.add(width * 0.8, 0.06, width * 0.8, 0x9CC5A8, y: y)
+    }
+
     func makeTree() -> SCNNode {
         let key = "tree#\(Int.random(in: 0..<Self.treeVariants))"
         if let cached = templateCache[key] { return cached.clone() }
