@@ -5,8 +5,8 @@ import AppleProductTypes
 let package = Package(
     name: "TunkiCross",
     platforms: [
-        .iOS("16.0"),
-        .macOS("13.0")
+        .iOS("17.0"),
+        .macOS("14.0")
     ],
     products: [
         .iOSApplication(
