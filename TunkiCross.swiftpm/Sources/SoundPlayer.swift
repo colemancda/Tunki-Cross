@@ -1,3 +1,4 @@
+import Observation
 import AVFoundation
 import SwiftUI
 
@@ -6,8 +7,9 @@ import SwiftUI
 /// GreekIrish and 811790 by eZZin) and each level's soundtrack.
 /// Sounds mix with other audio and play even with the ring/silent switch on silent (the silent
 /// switch muted the whole game); the sound button on the title screen turns them off.
+@Observable
 @MainActor
-final class SoundPlayer: ObservableObject {
+final class SoundPlayer {
     static let shared = SoundPlayer()
 
     enum Effect: String, CaseIterable {
@@ -39,13 +41,13 @@ final class SoundPlayer: ObservableObject {
         }
     }
 
-    @Published private(set) var isMuted = UserDefaults.standard.bool(forKey: "tunki_muted")
+    private(set) var isMuted = UserDefaults.standard.bool(forKey: "tunki_muted")
 
     /// Two players per recording, so a sound can start again before it has finished.
-    private var players: [String: [AVAudioPlayer]] = [:]
+    @ObservationIgnored private var players: [String: [AVAudioPlayer]] = [:]
     /// The level's soundtrack, looping behind the effects, and the file it plays.
-    private var music: AVAudioPlayer?
-    private var musicName: String?
+    @ObservationIgnored private var music: AVAudioPlayer?
+    @ObservationIgnored private var musicName: String?
 
     private init() {
         #if os(iOS) || os(tvOS)
