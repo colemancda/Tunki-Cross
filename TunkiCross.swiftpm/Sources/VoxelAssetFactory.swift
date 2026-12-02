@@ -183,6 +183,7 @@ final class VoxelAssetFactory {
         // One tile long so neighbouring pieces join into a wall; the carved, mossy front faces the camera.
         "inti_coin": ModelFit(axis: .y, size: 0.5, yaw: 0, topAt: 0.62),
         "llama": ModelFit(axis: .footprint, size: 0.9),
+        "jaguar": ModelFit(axis: .footprint, size: 1.0),
         // A full tile wide so neighbouring walls join; the mossy front faces the camera. The model is
         // thin, so it is thickened across the row to stand like the stone around it.
         "inca_wall": ModelFit(axis: .x, size: 1.0, laneSquash: 1.6, yaw: 0),
@@ -295,6 +296,20 @@ final class VoxelAssetFactory {
         }
     }
     
+    /// A jaguar for the Amazon clearings, walking the way the llamas do elsewhere.
+    func makeJaguar() -> SCNNode {
+        return node(named: "jaguar") {
+            let root = SCNNode()
+            for (x, z) in [(-0.14, -0.3), (0.14, -0.3), (-0.14, 0.26), (0.14, 0.26)] as [(Float, Float)] {
+                root.addChildNode(box(w: 0.11, h: 0.26, l: 0.11, hex: 0xC98A2E, x: x, y: 0.13, z: z))
+            }
+            root.addChildNode(box(w: 0.36, h: 0.26, l: 0.8, hex: 0xD9952F, y: 0.38))
+            root.addChildNode(box(w: 0.3, h: 0.26, l: 0.26, hex: 0xD9952F, y: 0.5, z: 0.48))
+            root.addChildNode(box(w: 0.08, h: 0.08, l: 0.46, hex: 0xD9952F, y: 0.46, z: -0.6))
+            return root
+        }
+    }
+
     func makeAndeanCondor() -> SCNNode {
         return node(named: "condor") {
             let root = SCNNode()
