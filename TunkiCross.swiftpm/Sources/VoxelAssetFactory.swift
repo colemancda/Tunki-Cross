@@ -341,6 +341,78 @@ final class VoxelAssetFactory {
         return merged.clone()
     }
     
+    /// A mountain train, locomotive and two carriages, `TrainSchedule.length` tiles long and centred
+    /// on its node; it faces +X and is turned to face `direction`.
+    func makeTrain(direction: Float) -> SCNNode {
+        let n = node(named: "train") {
+            let root = SCNNode()
+            let body: UInt32 = 0x1F3F73, stripe: UInt32 = 0xE0B23A, roof: UInt32 = 0xEDE3CF
+            let window: UInt32 = 0x23303F, wheel: UInt32 = 0x212121
+            // Two carriages behind the locomotive, which takes the front three tiles.
+            for x: Float in [-3.0, 0.0] {
+                root.addChildNode(box(w: 2.85, h: 0.62, l: 0.86, hex: body, x: x, y: 0.5))
+                root.addChildNode(box(w: 2.86, h: 0.08, l: 0.87, hex: stripe, x: x, y: 0.62))
+                root.addChildNode(box(w: 2.4, h: 0.2, l: 0.88, hex: window, x: x, y: 0.94))
+                root.addChildNode(box(w: 2.85, h: 0.22, l: 0.86, hex: body, x: x, y: 1.15))
+                root.addChildNode(box(w: 2.7, h: 0.1, l: 0.8, hex: roof, x: x, y: 1.31))
+                for wx: Float in [-0.95, 0.95] {
+                    root.addChildNode(box(w: 0.36, h: 0.3, l: 0.9, hex: wheel, x: x + wx, y: 0.15))
+                }
+            }
+            root.addChildNode(box(w: 2.9, h: 0.62, l: 0.86, hex: body, x: 3.0, y: 0.5))
+            root.addChildNode(box(w: 2.91, h: 0.08, l: 0.87, hex: stripe, x: 3.0, y: 0.62))
+            root.addChildNode(box(w: 1.2, h: 0.62, l: 0.86, hex: body, x: 2.2, y: 1.12))
+            root.addChildNode(box(w: 0.9, h: 0.24, l: 0.88, hex: window, x: 2.2, y: 1.1))
+            root.addChildNode(box(w: 1.3, h: 0.1, l: 0.8, hex: roof, x: 2.2, y: 1.48))
+            root.addChildNode(box(w: 1.5, h: 0.44, l: 0.7, hex: 0x2A2A2E, x: 3.65, y: 1.0))
+            root.addChildNode(box(w: 0.12, h: 0.2, l: 0.3, hex: 0xFFF3B0, x: 4.42, y: 1.0))
+            for wx: Float in [2.0, 3.1, 4.0] {
+                root.addChildNode(box(w: 0.4, h: 0.34, l: 0.9, hex: wheel, x: wx, y: 0.17))
+            }
+            return root
+        }
+        n.eulerAngles.y = direction > 0 ? 0 : .pi
+        return n
+    }
+    
+    /// Two steel rails on wooden sleepers across the whole lane loop, merged into one node.
+    func makeRailTracks() -> SCNNode {
+        if let cached = templateCache["rail_tracks"] { return cached.clone() }
+        let root = SCNNode()
+        let sleeper = SCNBox(width: 0.2, height: 0.05, length: 0.78, chamferRadius: 0)
+        sleeper.materials = [material(hex: 0x5D4037)]
+        for i in 0..<60 {
+            let n = SCNNode(geometry: sleeper)
+            n.position = SCNVector3(-18 + Float(i) * 0.6, 0.025, 0)
+            root.addChildNode(n)
+        }
+        let rail = SCNBox(width: 36, height: 0.07, length: 0.07, chamferRadius: 0)
+        rail.materials = [material(hex: 0x9AA0A6, metalness: 0.7, roughness: 0.4)]
+        for z: Float in [-0.24, 0.24] {
+            let n = SCNNode(geometry: rail)
+            n.position = SCNVector3(0, 0.085, z)
+            root.addChildNode(n)
+        }
+        let merged = root.flattenedClone()
+        merged.castsShadow = false
+        templateCache["rail_tracks"] = merged
+        return merged.clone()
+    }
+    
+    /// A signal post beside the tracks. Its light is the child named "lamp", dark until it flashes.
+    func makeRailSignal() -> SCNNode {
+        if let cached = templateCache["rail_signal"] { return cached.clone() }
+        let root = SCNNode()
+        root.addChildNode(box(w: 0.08, h: 1.1, l: 0.08, hex: 0x8A8A86, y: 0.55))
+        root.addChildNode(box(w: 0.5, h: 0.08, l: 0.04, hex: 0xF5F5F5, y: 0.95))
+        root.addChildNode(box(w: 0.3, h: 0.3, l: 0.14, hex: 0x212121, y: 1.2))
+        let lamp = box(w: 0.18, h: 0.18, l: 0.06, hex: 0x5A1010, y: 1.2, z: 0.07)
+        lamp.name = "lamp"
+        root.addChildNode(lamp)
+        templateCache["rail_signal"] = root
+        return root.clone()
+    }
+    
     func makeCoin() -> SCNNode {
         return node(named: "inti_coin") {
             let root = SCNNode()
