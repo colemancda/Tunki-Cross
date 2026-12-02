@@ -114,5 +114,25 @@
       "backLeftFlipper": "back_left_flipper",
       "backRightFlipper": "back_right_flipper"
     }
+  },
+  "horse": {
+    "parts": {
+      "head": "head",
+      "tail": "tail",
+      "frontLeftLeg": "front_left_leg",
+      "frontRightLeg": "front_right_leg",
+      "backLeftLeg": "back_left_leg",
+      "backRightLeg": "back_right_leg"
+    }
+  },
+  "wild_boar": {
+    "parts": {
+      "head": "head",
+      "tail": "tail",
+      "frontLeftLeg": "front_left_leg",
+      "frontRightLeg": "front_right_leg",
+      "backLeftLeg": "back_left_leg",
+      "backRightLeg": "back_right_leg"
+    }
   }
 }
