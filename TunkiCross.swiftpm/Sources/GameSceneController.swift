@@ -1083,6 +1083,7 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
             SoundPlayer.shared.play(.gameOver)
         }
         GameCenter.shared.submit(score: score)
+        GameCenter.shared.submit(coins: coins)
         switch reason {
         case .llamaKick: GameCenter.shared.unlock(.llamaDrama)
         case .condorSnatch: GameCenter.shared.unlock(.condorSnack)
