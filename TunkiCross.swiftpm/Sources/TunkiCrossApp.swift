@@ -107,12 +107,10 @@ struct ContentView: View {
                 
                 if controller.gameState == .ready {
                     VStack(spacing: 8) {
-                        picker(controller.level.displayName, systemImage: "map.fill", previousKey: "z", nextKey: "c") { step in
-                            controller.selectLevel(controller.level.cycled(by: step))
-                        }
-                        picker(controller.character.displayName, systemImage: "bird.fill", previousKey: "q", nextKey: "e") { step in
-                            controller.selectCharacter(controller.character.cycled(by: step))
-                        }
+                        picker(controller.level.displayName, systemImage: "map.fill",
+                               previous: .previousLevel, next: .nextLevel)
+                        picker(controller.character.displayName, systemImage: "bird.fill",
+                               previous: .previousCharacter, next: .nextCharacter)
                         HStack(spacing: 10) {
                             leaderboardButton
                             gameCenterButton
@@ -129,19 +127,20 @@ struct ContentView: View {
                             .multilineTextAlignment(.center)
                             .lineSpacing(6)
                         
-                        Button(action: {
-                            SoundPlayer.shared.play(.click)
-                            controller.resetGame()
-                        }) {
-                            Text("PLAY AGAIN")
-                                .blockText(size: 20)
-                                .padding(.horizontal, 28)
-                                .padding(.vertical, 12)
-                                .background(GameFont.orange)
-                                .clipShape(Capsule())
-                                .overlay(Capsule().stroke(GameFont.outline, lineWidth: 3))
+                        // Space, Return and the controller's A button press this too (see `perform`).
+                        Button(action: { perform(.confirm) }) {
+                            HStack(spacing: 10) {
+                                hint(for: .confirm)
+                                Text("PLAY AGAIN")
+                                    .blockText(size: 20)
+                            }
+                            .padding(.horizontal, 28)
+                            .padding(.vertical, 12)
+                            .background(GameFont.orange)
+                            .clipShape(Capsule())
+                            .overlay(Capsule().stroke(GameFont.outline, lineWidth: 3))
                         }
-                        .keyboardShortcut(.space, modifiers: [])
+                        .buttonStyle(.plain)
                         
                         leaderboardButton
                     }
@@ -155,6 +154,10 @@ struct ContentView: View {
             
             // Invisible keyboard capture buttons for macOS & iPadOS external keyboards
             VStack {
+                Button("") { perform(.confirm) }
+                    .keyboardShortcut(.space, modifiers: [])
+                Button("") { perform(.confirm) }
+                    .keyboardShortcut(.return, modifiers: [])
                 Button("") { inputRouter.emit(.forward) }
                     .keyboardShortcut(.upArrow, modifiers: [])
                 Button("") { inputRouter.emit(.forward) }
@@ -180,30 +183,96 @@ struct ContentView: View {
             inputRouter.onHop = { direction in
                 controller.handleHop(direction)
             }
+            inputRouter.onCommand = { command in
+                perform(command)
+            }
         }
     }
-    
-    /// A title-screen choice with arrows either side (level, character); `choose` gets -1 or +1.
-    private func picker(_ name: String, systemImage: String, previousKey: KeyEquivalent, nextKey: KeyEquivalent,
-                        choose: @escaping (Int) -> Void) -> some View {
-        HStack(spacing: 14) {
-            Button {
-                SoundPlayer.shared.play(.select)
-                choose(-1)
-            } label: {
-                Image(systemName: "chevron.left.circle.fill").font(.system(size: 30))
+
+    /// Does what a menu button, its key or its controller button asks; the title-screen choices only
+    /// work on the title screen.
+    private func perform(_ command: MenuCommand) {
+        let onTitle = controller.gameState == .ready
+        switch command {
+        case .confirm:
+            if case .gameOver = controller.gameState {
+                SoundPlayer.shared.play(.click)
+                controller.resetGame()
+            } else {
+                inputRouter.emit(.forward)
             }
-            .keyboardShortcut(previousKey, modifiers: [])
+        case .previousLevel, .nextLevel:
+            guard onTitle else { return }
+            SoundPlayer.shared.play(.select)
+            controller.selectLevel(controller.level.cycled(by: command == .nextLevel ? 1 : -1))
+        case .previousCharacter, .nextCharacter:
+            guard onTitle else { return }
+            SoundPlayer.shared.play(.select)
+            controller.selectCharacter(controller.character.cycled(by: command == .nextCharacter ? 1 : -1))
+        case .leaderboard:
+            guard controller.gameState != .playing, gameCenter.isAuthenticated else { return }
+            SoundPlayer.shared.play(.click)
+            gameCenter.showLeaderboard()
+        case .gameCenter:
+            guard onTitle else { return }
+            SoundPlayer.shared.play(.click)
+            gameCenter.showDashboard()
+        case .toggleSound:
+            guard onTitle else { return }
+            sound.toggleMute()
+        }
+    }
+
+    /// The key or controller button for `command`, beside its on-screen button; nothing on touch.
+    @ViewBuilder
+    private func hint(for command: MenuCommand, color: Color = .white) -> some View {
+        switch inputRouter.style {
+        case .touch:
+            EmptyView()
+        case .keyboard:
+            Text(MenuKey.label(for: command))
+                .font(GameFont.font(size: 10))
+                .foregroundColor(GameFont.outline)
+                .padding(.horizontal, 4)
+                .frame(minWidth: 18, minHeight: 18)
+                .background(GameFont.cream)
+                .clipShape(RoundedRectangle(cornerRadius: 4))
+                .overlay(RoundedRectangle(cornerRadius: 4).stroke(GameFont.outline, lineWidth: 1.5))
+                .accessibilityHidden(true)
+        case .controller(let glyphs):
+            Image(systemName: glyphs.symbol(for: command))
+                .font(.system(size: 18, weight: .bold))
+                .foregroundColor(color)
+                .accessibilityHidden(true)
+        }
+    }
+
+    /// The keyboard shortcut for `command`'s button: its letter key, no modifiers.
+    private func key(_ command: MenuCommand) -> KeyEquivalent {
+        KeyEquivalent(Character(MenuKey.label(for: command).lowercased()))
+    }
+    
+    /// A title-screen choice with arrows either side (level, character), each with its key or
+    /// controller button beside it.
+    private func picker(_ name: String, systemImage: String, previous: MenuCommand, next: MenuCommand) -> some View {
+        HStack(spacing: 10) {
+            Button { perform(previous) } label: {
+                HStack(spacing: 4) {
+                    hint(for: previous, color: GameFont.cream)
+                    Image(systemName: "chevron.left.circle.fill").font(.system(size: 30))
+                }
+            }
+            .keyboardShortcut(key(previous), modifiers: [])
             Label(name, systemImage: systemImage)
                 .blockText(size: 16)
-                .frame(minWidth: 220)
-            Button {
-                SoundPlayer.shared.play(.select)
-                choose(1)
-            } label: {
-                Image(systemName: "chevron.right.circle.fill").font(.system(size: 30))
+                .frame(minWidth: inputRouter.style == .touch ? 220 : 196)
+            Button { perform(next) } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "chevron.right.circle.fill").font(.system(size: 30))
+                    hint(for: next, color: GameFont.cream)
+                }
             }
-            .keyboardShortcut(nextKey, modifiers: [])
+            .keyboardShortcut(key(next), modifiers: [])
         }
         .foregroundColor(GameFont.orange)
         .padding(.horizontal, 12)
@@ -216,50 +285,58 @@ struct ContentView: View {
     @ViewBuilder
     private var leaderboardButton: some View {
         if gameCenter.isAuthenticated {
-            Button(action: {
-                SoundPlayer.shared.play(.click)
-                gameCenter.showLeaderboard()
-            }) {
-                Label("LEADERBOARD", systemImage: "trophy.fill")
-                    .blockText(size: 14)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
-                    .background(GameFont.orange)
-                    .clipShape(Capsule())
-                    .overlay(Capsule().stroke(GameFont.outline, lineWidth: 2))
+            Button(action: { perform(.leaderboard) }) {
+                HStack(spacing: 8) {
+                    hint(for: .leaderboard)
+                    Label("LEADERBOARD", systemImage: "trophy.fill")
+                        .blockText(size: 14)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .background(GameFont.orange)
+                .clipShape(Capsule())
+                .overlay(Capsule().stroke(GameFont.outline, lineWidth: 2))
             }
             .buttonStyle(.plain)
+            .keyboardShortcut(key(.leaderboard), modifiers: [])
         }
     }
     
     /// Opens Game Center (achievements, friends), or its sign-in if the player is not signed in.
     private var gameCenterButton: some View {
-        Button(action: {
-            SoundPlayer.shared.play(.click)
-            gameCenter.showDashboard()
-        }) {
-            Image(systemName: "gamecontroller.fill")
-                .font(.system(size: 16, weight: .black))
-                .foregroundColor(.white)
-                .frame(width: 44, height: 34)
-                .background(Color.black.opacity(0.45))
-                .clipShape(Capsule())
+        Button(action: { perform(.gameCenter) }) {
+            HStack(spacing: 6) {
+                hint(for: .gameCenter)
+                Image(systemName: "gamecontroller.fill")
+                    .font(.system(size: 16, weight: .black))
+                    .foregroundColor(.white)
+            }
+            .frame(minWidth: 44, minHeight: 34)
+            .padding(.horizontal, inputRouter.style == .touch ? 0 : 8)
+            .background(Color.black.opacity(0.45))
+            .clipShape(Capsule())
         }
         .buttonStyle(.plain)
+        .keyboardShortcut(key(.gameCenter), modifiers: [])
         .accessibilityLabel("Game Center")
     }
 
     /// Turns the sound effects on or off; the choice is remembered.
     private var soundButton: some View {
-        Button(action: { sound.toggleMute() }) {
-            Image(systemName: sound.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                .font(.system(size: 16, weight: .black))
-                .foregroundColor(.white)
-                .frame(width: 38, height: 34)
-                .background(Color.black.opacity(0.45))
-                .clipShape(Capsule())
+        Button(action: { perform(.toggleSound) }) {
+            HStack(spacing: 6) {
+                hint(for: .toggleSound)
+                Image(systemName: sound.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                    .font(.system(size: 16, weight: .black))
+                    .foregroundColor(.white)
+            }
+            .frame(minWidth: 38, minHeight: 34)
+            .padding(.horizontal, inputRouter.style == .touch ? 0 : 8)
+            .background(Color.black.opacity(0.45))
+            .clipShape(Capsule())
         }
         .buttonStyle(.plain)
+        .keyboardShortcut(key(.toggleSound), modifiers: [])
         .accessibilityLabel(sound.isMuted ? "Sound off" : "Sound on")
     }
 }
