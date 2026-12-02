@@ -13,6 +13,9 @@ enum PlayableCharacter: String, CaseIterable, Identifiable {
     case tunkiFemale = "tunki_female"
     case spectacledBear = "spectacled_bear"
     case capybara = "capybara"
+    case humboldtPenguin = "humboldt_penguin"
+    case anuje = "anuje"
+    case cuy = "cuy"
     
     var id: String { rawValue }
     
@@ -22,6 +25,9 @@ enum PlayableCharacter: String, CaseIterable, Identifiable {
         case .tunkiFemale: return "Tunki Hen"
         case .spectacledBear: return "Spectacled Bear"
         case .capybara: return "Capybara"
+        case .humboldtPenguin: return "Humboldt Penguin"
+        case .anuje: return "Añuje"
+        case .cuy: return "Cuy"
         }
     }
     
@@ -49,6 +55,9 @@ enum LossReason: Equatable {
     case seaLionBump
     case horseKick
     case boarCharge
+    case sheepButt
+    case vultureMob
+    case parrotStrike
     case trainHit
     
     var title: String {
@@ -62,6 +71,9 @@ enum LossReason: Equatable {
         case .seaLionBump: return "BOWLED OVER BY A SEA LION!"
         case .horseKick: return "TRAMPLED BY A PASO HORSE!"
         case .boarCharge: return "CHARGED BY A WILD BOAR!"
+        case .sheepButt: return "BUTTED BY A SHEEP!"
+        case .vultureMob: return "MOBBED BY A VULTURE!"
+        case .parrotStrike: return "KNOCKED DOWN BY A PARROT!"
         case .trainHit: return "HIT BY THE TRAIN!"
         }
     }
