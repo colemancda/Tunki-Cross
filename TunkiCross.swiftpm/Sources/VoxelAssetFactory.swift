@@ -86,6 +86,8 @@ final class VoxelAssetFactory {
         "condor": ModelFit(axis: .x, size: 2.4),
         "cloud_tree": ModelFit(axis: .footprint, size: 0.95),
         "boulder": ModelFit(axis: .footprint, size: 0.86),
+        // One tile long so neighbouring pieces join into a wall; the carved, mossy front faces the camera.
+        "inca_wall": ModelFit(axis: .x, size: 1.0, yaw: 0),
         "inti_coin": ModelFit(axis: .y, size: 0.5, yaw: 0, topAt: 0.62),
         "llama": ModelFit(axis: .footprint, size: 0.9),
         "log_2": ModelFit(axis: .x, size: 1.88, depth: 0.76, topAt: 0.08),
@@ -163,6 +165,19 @@ final class VoxelAssetFactory {
     func makeCharacter(_ character: PlayableCharacter) -> SCNNode {
         if character == .tunkiMale { return makeTunki() }
         return node(named: character.rawValue) { makeTunki() }
+    }
+    
+    func makeLlama() -> SCNNode {
+        return node(named: "llama") {
+            let root = SCNNode()
+            for (x, z) in [(-0.16, -0.22), (0.16, -0.22), (-0.16, 0.22), (0.16, 0.22)] as [(Float, Float)] {
+                root.addChildNode(box(w: 0.12, h: 0.34, l: 0.12, hex: 0x8D6E4A, x: x, y: 0.17, z: z))
+            }
+            root.addChildNode(box(w: 0.46, h: 0.34, l: 0.72, hex: 0xE8D5B0, y: 0.5))
+            root.addChildNode(box(w: 0.2, h: 0.5, l: 0.2, hex: 0xE8D5B0, y: 0.9, z: -0.3))
+            root.addChildNode(box(w: 0.24, h: 0.2, l: 0.32, hex: 0xD9C29A, y: 1.18, z: -0.36))
+            return root
+        }
     }
     
     func makeAndeanCondor() -> SCNNode {
@@ -256,6 +271,15 @@ final class VoxelAssetFactory {
             let root = SCNNode()
             root.addChildNode(box(w: 0.82, h: 0.64, l: 0.82, hex: 0x757575, x: 0, y: 0.32, z: 0))
             root.addChildNode(box(w: 0.58, h: 0.24, l: 0.58, hex: 0x689F38, x: 0.04, y: 0.68, z: -0.04))
+            return root
+        }
+    }
+    
+    func makeIncaWall() -> SCNNode {
+        return node(named: "inca_wall") {
+            let root = SCNNode()
+            root.addChildNode(box(w: 1.0, h: 0.28, l: 0.4, hex: 0x9E9E98, y: 0.14))
+            root.addChildNode(box(w: 0.7, h: 0.24, l: 0.4, hex: 0xAAAAA4, x: -0.12, y: 0.4))
             return root
         }
     }
