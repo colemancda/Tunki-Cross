@@ -54,7 +54,7 @@ let sun = SCNLight(); sun.type = .directional; sun.intensity = 1150; sun.castsSh
 sun.shadowMode = .deferred; sun.shadowSampleCount = 4
 sun.color = NSColor(red: 1.0, green: 0.96, blue: 0.88, alpha: 1)
 let sunNode = SCNNode(); sunNode.light = sun
-sunNode.eulerAngles = SCNVector3(-Float.pi / 3, Float.pi / 5, 0)
+sunNode.eulerAngles = SCNVector3(-Float.pi / 3, frontView ? Float.pi + Float.pi / 5 : Float.pi / 5, 0)
 scene.rootNode.addChildNode(sunNode)
 let amb = SCNLight(); amb.type = .ambient; amb.intensity = 480
 amb.color = NSColor(red: 0.72, green: 0.85, blue: 0.92, alpha: 1)
