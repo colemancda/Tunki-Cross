@@ -117,16 +117,9 @@ struct ContentView: View {
                         }
                         HStack(spacing: 10) {
                             leaderboardButton
+                            gameCenterButton
                             soundButton
                         }
-                        Text("Tap, Swipe, WASD / Arrows, or Gamepad to Hop")
-                            .blockText(size: 12)
-                            .multilineTextAlignment(.center)
-                            .lineSpacing(4)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 6)
-                            .background(Color.black.opacity(0.45))
-                            .clipShape(Capsule())
                     }
                     .padding(.bottom, 48)
                 }
@@ -241,6 +234,23 @@ struct ContentView: View {
         }
     }
     
+    /// Opens Game Center (achievements, friends), or its sign-in if the player is not signed in.
+    private var gameCenterButton: some View {
+        Button(action: {
+            SoundPlayer.shared.play(.click)
+            gameCenter.showDashboard()
+        }) {
+            Image(systemName: "gamecontroller.fill")
+                .font(.system(size: 16, weight: .black))
+                .foregroundColor(.white)
+                .frame(width: 44, height: 34)
+                .background(Color.black.opacity(0.45))
+                .clipShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Game Center")
+    }
+
     /// Turns the sound effects on or off; the choice is remembered.
     private var soundButton: some View {
         Button(action: { sound.toggleMute() }) {
