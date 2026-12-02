@@ -43,7 +43,7 @@ final class VoxelAssetFactory {
     /// A `variant` is a differently dressed copy of the model, kept as its own template: other
     /// `riders` than the model's own, and materials repainted by name (`colors`).
     func node(named name: String, variant: String = "", riders: [Rider]? = nil, colors: [String: UInt32] = [:],
-              fit fitOverride: ModelFit? = nil, fallback: () -> SCNNode) -> SCNNode {
+              fit fitOverride: ModelFit? = nil, cargo: [SCNNode] = [], fallback: () -> SCNNode) -> SCNNode {
         let key = variant.isEmpty ? name : "\(name)#\(variant)"
         if let cached = templateCache[key] {
             return cached.clone()
@@ -54,6 +54,8 @@ final class VoxelAssetFactory {
                 for rider in riders ?? fit.riders {
                     seat(rider, in: wrapper, scale: fit.riderScale, laneSquash: fit.depth == nil ? fit.laneSquash : 1)
                 }
+                // Cargo is placed in the model's own units, so it is fitted along with the model.
+                cargo.forEach(wrapper.addChildNode)
                 normalize(wrapper, fit: fit)
             }
             repaint(wrapper, colors)
@@ -183,7 +185,7 @@ final class VoxelAssetFactory {
         // One tile long so neighbouring pieces join into a wall; the carved, mossy front faces the camera.
         "inti_coin": ModelFit(axis: .y, size: 0.5, yaw: 0, topAt: 0.62),
         "llama": ModelFit(axis: .footprint, size: 0.9),
-        "jaguar": ModelFit(axis: .footprint, size: 1.0),
+        "jaguar": ModelFit(axis: .footprint, size: 1.5),
         // A full tile wide so neighbouring walls join; the mossy front faces the camera. The model is
         // thin, so it is thickened across the row to stand like the stone around it.
         "inca_wall": ModelFit(axis: .x, size: 1.0, laneSquash: 1.6, yaw: 0),
@@ -513,15 +515,46 @@ final class VoxelAssetFactory {
     /// is the dark blue Hilux with its grey side stripe.
     private static let pickupPaints: [(body: UInt32, stripe: UInt32)] = [(0xF2F2F2, 0xD32F2F), (0x1E2C55, 0x8C9096)]
 
+    /// Petrol drum paints: blue, black and red.
+    private static let barrelPaints: [UInt32] = [0x1F4FA8, 0x1C1C1E, 0xC62828]
+
+    /// A petrol drum (the petrol_barrel model) painted `hex`, standing in the pickup's bed at `x`, in the
+    /// pickup model's units: the bed floor is at y = 2.0 and runs from z = -1.4 back to -3.5.
+    private func pickupBarrel(hex: UInt32, x: Float) -> SCNNode? {
+        guard let drum = loadModel(named: "petrol_barrel") else { return nil }
+        repaint(drum, ["barrel_paint": hex])
+        let (mn, mx) = drum.boundingBox
+        // A 0.9 m drum in a bed about 1.5 m wide.
+        let scale = 1.6 / Float(mx.y - mn.y)
+        let holder = SCNNode()
+        holder.addChildNode(drum)
+        holder.scale = SCNVector3(scale, scale, scale)
+        holder.position = SCNVector3(x - Float(mn.x + mx.x) / 2 * scale, 2.0 - Float(mn.y) * scale,
+                                     -2.75 - Float(mn.z + mx.z) / 2 * scale)
+        holder.eulerAngles.y = Float.random(in: 0..<(2 * .pi))
+        return holder
+    }
+
     func makePickup(direction: Float) -> SCNNode {
         let paint = Int.random(in: 0..<Self.pickupPaints.count)
-        let (riders, key) = Self.riders(in: Self.pickupSeats)
+        let (riders, seating) = Self.riders(in: Self.pickupSeats)
+        var key = seating
+        // One pickup in four carries a petrol drum in its bed, on one side or the other.
+        var cargo: [SCNNode] = []
+        if Int.random(in: 0..<4) == 0 {
+            let barrelPaint = Int.random(in: 0..<Self.barrelPaints.count)
+            let side: Float = Bool.random() ? 1 : -1
+            if let drum = pickupBarrel(hex: Self.barrelPaints[barrelPaint], x: side * 0.62) {
+                cargo.append(drum)
+                key += "-drum\(barrelPaint)\(side > 0 ? "L" : "R")"
+            }
+        }
         var colors: [String: UInt32] = [:]
         if paint > 0 {
             colors["Recolorable_solid_white_body_paint"] = Self.pickupPaints[paint].body
             colors["Recolorable_signal_red_coach_stripe"] = Self.pickupPaints[paint].stripe
         }
-        let n = node(named: "pickup_4x4", variant: "\(paint)-\(key)", riders: riders, colors: colors) {
+        let n = node(named: "pickup_4x4", variant: "\(paint)-\(key)", riders: riders, colors: colors, cargo: cargo) {
             makeCombi(direction: 1)
         }
         n.eulerAngles.y = direction > 0 ? 0 : .pi
