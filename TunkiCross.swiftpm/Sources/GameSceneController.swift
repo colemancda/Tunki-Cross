@@ -570,10 +570,8 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
             
         case .safeGrass:
             if let llama = currentRow.llama, abs(playerWorldX - llama.x) < llama.width * 0.5 + 0.25 {
-                tunkiNode.runAction(.sequence([
-                    .moveBy(x: CGFloat(llama.x < playerWorldX ? 0.6 : -0.6), y: 0.5, z: 0, duration: 0.15),
-                    .moveBy(x: 0, y: -0.5, z: 0, duration: 0.2)
-                ]))
+                // Hit on the side the llama came from, so the player falls over toward the other side.
+                knockOver(toward: llama.x < playerWorldX ? 1 : -1)
                 triggerGameOver(.llamaKick)
                 return
             }
@@ -595,7 +593,7 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
                         triggerGameOver(.driftedOffScreen)
                     }
                 } else {
-                    tunkiNode.runAction(.moveBy(x: 0, y: -0.45, z: 0, duration: 0.2))
+                    sinkPlayer()
                     triggerGameOver(.drowned)
                 }
             }
@@ -704,6 +702,101 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         ]))
     }
     
+    /// Knocked down: the player tips over sideways onto the grass, turning about the bottom edge on
+    /// the side it falls to, slides a little with the push and bounces once as it lands.
+    /// `side` is the way it falls along X, ±1.
+    private func knockOver(toward side: Float) {
+        let live = tunkiNode.presentation
+        let halfWidth: Float = 0.28
+        tunkiNode.removeAllActions()
+        tunkiNode.removeFromParentNode()
+        tunkiNode.eulerAngles = live.eulerAngles
+        tunkiNode.position = SCNVector3(-side * halfWidth, live.position.y, 0)
+        // The turn happens in world axes, so the turned character sits in a holder at the pivot.
+        let holder = SCNNode()
+        holder.position = SCNVector3(live.position.x + side * halfWidth, 0, live.position.z)
+        holder.addChildNode(tunkiNode)
+        scene.rootNode.addChildNode(holder)
+        let character = tunkiNode
+        tunkiNode = holder
+
+        let land = SCNAction.move(to: SCNVector3(-side * halfWidth, 0, 0), duration: 0.1)
+        land.timingMode = .easeIn
+        character.runAction(land)
+        let down = CGFloat(-side) * .pi / 2
+        let tip = SCNAction.rotateTo(x: 0, y: 0, z: down, duration: 0.3, usesShortestUnitArc: true)
+        tip.timingMode = .easeIn
+        let bounce = SCNAction.rotateTo(x: 0, y: 0, z: down * 0.88, duration: 0.07, usesShortestUnitArc: true)
+        bounce.timingMode = .easeOut
+        let rest = SCNAction.rotateTo(x: 0, y: 0, z: down, duration: 0.1, usesShortestUnitArc: true)
+        rest.timingMode = .easeIn
+        let push = SCNAction.moveBy(x: CGFloat(side) * 0.35, y: 0, z: 0, duration: 0.3)
+        push.timingMode = .easeOut
+        holder.runAction(.group([.sequence([tip, bounce, rest]), push]))
+    }
+
+    /// Fell in the water: the player drops in up to its middle and bobs there, while drops fly out
+    /// around it and two ripples spread on the surface.
+    private func sinkPlayer() {
+        let at = tunkiNode.presentation.position
+        let surface: Float = -0.17  // top of the river strip
+        let plunge = SCNAction.move(to: SCNVector3(at.x, -0.5, at.z), duration: 0.22)
+        plunge.timingMode = .easeIn
+        let rise = SCNAction.moveBy(x: 0, y: 0.08, z: 0, duration: 0.18)
+        rise.timingMode = .easeOut
+        let bob = SCNAction.sequence([.moveBy(x: 0, y: -0.05, z: 0, duration: 0.5), .moveBy(x: 0, y: 0.05, z: 0, duration: 0.5)])
+        bob.timingMode = .easeInEaseOut
+        tunkiNode.runAction(.sequence([plunge, rise, .repeatForever(bob)]))
+        tunkiNode.runAction(.rotateBy(x: 0.18, y: 0, z: 0.12, duration: 0.3))
+
+        splash(at: SCNVector3(at.x, surface, at.z), drops: 22, speed: 1.0)
+        scene.rootNode.runAction(.sequence([.wait(duration: 0.16), .run { [weak self] _ in
+            Task { @MainActor in self?.splash(at: SCNVector3(at.x, surface, at.z), drops: 10, speed: 0.6) }
+        }]))
+        for (delay, size) in [(0.0, 1.5), (0.22, 1.1)] {
+            let ring = SCNNode(geometry: SCNTube(innerRadius: 0.36, outerRadius: 0.44, height: 0.02))
+            ring.geometry?.materials = [VoxelAssetFactory.shared.material(hex: 0xE1F5FE)]
+            ring.position = SCNVector3(at.x, surface + 0.01, at.z)
+            ring.scale = SCNVector3(0.4, 1, 0.4)
+            ring.opacity = 0
+            scene.rootNode.addChildNode(ring)
+            let spread = SCNAction.scale(to: CGFloat(size) * 1.6, duration: 0.7)
+            spread.timingMode = .easeOut
+            ring.runAction(.sequence([
+                .wait(duration: delay),
+                .fadeOpacity(to: 0.9, duration: 0.02),
+                .group([spread, .sequence([.wait(duration: 0.25), .fadeOut(duration: 0.45)])]),
+                .removeFromParentNode(),
+            ]))
+        }
+    }
+
+    /// Water drops thrown up from `origin` that fall back and vanish at the surface.
+    private func splash(at origin: SCNVector3, drops: Int, speed: Float) {
+        let colors: [UInt32] = [0xFFFFFF, 0xB3E5FC, 0x81D4FA, 0x4FC3F7]
+        let gravity: Float = 9.8
+        for _ in 0..<drops {
+            let size = CGFloat.random(in: 0.05...0.11)
+            let drop = SCNNode(geometry: SCNBox(width: size, height: size, length: size, chamferRadius: 0))
+            drop.geometry?.materials = [VoxelAssetFactory.shared.material(hex: colors.randomElement()!)]
+            let angle = Float.random(in: 0..<(2 * .pi))
+            let out = Float.random(in: 0.5...1.6) * speed
+            let up = Float.random(in: 2.2...3.6) * speed
+            let start = SCNVector3(origin.x + cos(angle) * 0.18, origin.y, origin.z + sin(angle) * 0.18)
+            let flight = TimeInterval(2 * up / gravity)
+            drop.position = start
+            drop.eulerAngles = SCNVector3(Float.random(in: 0...1), Float.random(in: 0...1), 0)
+            scene.rootNode.addChildNode(drop)
+            let arc = SCNAction.customAction(duration: flight) { node, elapsed in
+                let t = Float(elapsed)
+                node.position = SCNVector3(start.x + cos(angle) * out * t,
+                                           start.y + up * t - gravity * t * t / 2,
+                                           start.z + sin(angle) * out * t)
+            }
+            drop.runAction(.sequence([arc, .removeFromParentNode()]))
+        }
+    }
+
     private func triggerGameOver(_ reason: LossReason) {
         if case .gameOver = gameState { return }
         gameState = .gameOver(reason: reason)
