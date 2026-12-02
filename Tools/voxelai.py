@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Command line client for the VoxAI public API (https://www.voxelai.ai/docs/public-api).
 
-Set the API token (account menu → API, starts with vtx_) in the environment first:
+Set the API token (account menu → API, starts with vtx_) in the environment, or save it in
+~/.config/voxelai/token (one line, chmod 600):
 
     export VOXELAI_TOKEN=vtx_...
 
@@ -182,6 +183,14 @@ def encode_multipart(fields, files):
     return b"".join(parts), f"multipart/form-data; boundary={boundary}"
 
 
+def read_token_file(path=os.path.expanduser("~/.config/voxelai/token")):
+    try:
+        with open(path) as f:
+            return f.read().strip() or None
+    except OSError:
+        return None
+
+
 def drop_none(d):
     return {k: v for k, v in d.items() if v is not None}
 
@@ -321,9 +330,9 @@ def main(argv=None):
     p.add_argument("-o", "--output")
 
     args = parser.parse_args(argv)
-    token = os.environ.get("VOXELAI_TOKEN")
+    token = os.environ.get("VOXELAI_TOKEN") or read_token_file()
     if not token:
-        sys.exit("set VOXELAI_TOKEN to your VoxAI API token (account menu → API)")
+        sys.exit("set VOXELAI_TOKEN, or save the token in ~/.config/voxelai/token (account menu → API)")
     client = Client(token, args.base_url, args.verbose)
 
     try:
