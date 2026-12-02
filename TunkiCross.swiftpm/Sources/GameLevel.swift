@@ -58,7 +58,9 @@ enum GameLevel: String, CaseIterable, Identifiable {
         switch self {
         case .andes: return "music_andes"
         case .coastalDesert: return "music_desert"
-        case .amazon, .titicaca, .cusco: return nil
+        case .cusco: return "music_cusco"
+        case .amazon: return "music_amazon"
+        case .titicaca: return nil
         }
     }
 
