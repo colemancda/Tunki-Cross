@@ -23,14 +23,16 @@ let package = Package(
                 .portrait,
                 .landscapeRight,
                 .landscapeLeft
-            ]
+            ],
+            // Declares game controller support (extended gamepads).
+            additionalInfoPlistContentFilePath: "Info-additions.plist"
         )
     ],
     targets: [
         .executableTarget(
             name: "AppModule",
             path: ".",
-            exclude: ["README.md"],
+            exclude: ["README.md", "Info-additions.plist"],
             resources: [
                 .process("Resources")
             ]
