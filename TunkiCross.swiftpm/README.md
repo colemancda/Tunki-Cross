@@ -7,3 +7,12 @@ A voxel-art endless arcade hopper built in Swift using **SceneKit**, low-poly **
 - **Procedural Infinite Biomes**: Cycles between Cloud Forest, Andean Highway & River Valley, and Inca Terraces with guaranteed solvability rules.
 - **Unified Input Support**: Tap/Swipe touch & trackpad gestures, `WASD` / Arrow keys, and `GCController` gamepads (D-Pad, analog stick with Schmitt trigger, and face buttons).
 - **Andean Condor Hazard**: Idling too long (`> 7.0s`) or backtracking too far behind max progress summons a voxel Andean Condor that swoops down and snatches the Tunki.
+
+## Building for a device
+Swift Playgrounds app packages have no Game Center capability, so pass the entitlements file to the
+build or Game Center will not sign in:
+
+```sh
+xcodebuild -scheme TunkiCross -destination "generic/platform=iOS" -allowProvisioningUpdates \
+  CODE_SIGN_ENTITLEMENTS="$PWD/TunkiCross.entitlements" build
+```
