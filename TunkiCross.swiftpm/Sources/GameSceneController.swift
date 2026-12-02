@@ -429,7 +429,8 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
             lane = .safeGrass(trees: Set(-LevelGenerator.halfWidth...LevelGenerator.halfWidth), coins: [])
         } else if z < -1 {
             // Rows behind it are only scenery, so a few trees are enough.
-            lane = .safeGrass(trees: Set(stride(from: -6 + (z & 1) * 2, through: 6, by: 4)), coins: [])
+            let half = LevelGenerator.halfWidth
+            lane = .safeGrass(trees: Set(stride(from: -half + (z & 1) * 2, through: half, by: 4)), coins: [])
         } else {
             lane = levelGen.generateRow(z: z)
         }
