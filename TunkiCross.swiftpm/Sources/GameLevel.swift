@@ -118,7 +118,7 @@ enum GameLevel: String, CaseIterable, Identifiable {
                            water: 0x29B6F6, railway: 0x6D6259, sky: 0x9ED6F0)
         case .amazon:
             return Palette(ground: (0x43A047, 0x388E3C), stone: (0x8D8A6E, 0x7E7B60), road: 0xB5653A,
-                           water: 0xA07D4F, railway: 0x6D6259, sky: 0xB7DCCB)
+                           water: 0x29B6F6, railway: 0x6D6259, sky: 0xB7DCCB)
         case .coastalDesert:
             return Palette(ground: (0xE9D29C, 0xDFC68B), stone: (0xCDB892, 0xC2AC85), road: 0x5E5E62,
                            water: 0x2FA7B8, railway: 0x8A7A66, sky: 0xCFE8F3)
