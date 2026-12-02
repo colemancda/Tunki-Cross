@@ -6,8 +6,9 @@
 #   docker run --rm -v "$PWD":/src -w /src tunkicross-linux Tools/build_linux.sh
 # (add `--platform linux/amd64` to `docker build` and `docker run` for x86_64.)
 #
-# The Swift runtime, Foundation and every package are linked in (--static-swift-stdlib). SDL3 is copied beside the
-# binary and found through an $ORIGIN rpath. What's left to load from the machine is glibc, libstdc++ and what SDL
+# The Swift runtime, Foundation and every package are linked in (--static-swift-stdlib). SDL3 and SDL3_mixer, which
+# distributions don't all have in the versions needed, are copied beside the binary and found through an $ORIGIN
+# rpath. What's left to load from the machine is glibc, libstdc++ and what SDL
 # and Cairo load: the GPU driver, X11 or Wayland, and the sound server.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -24,8 +25,9 @@ rm -rf "$out" && mkdir -p "$out/lib"
 cp "$bin/TunkiCross" "$out/tunki-cross"
 strip "$out/tunki-cross"
 cp -R "$bin/TunkiCross_TunkiCross.bundle" "$out/"
-sdl="$(ldd "$out/tunki-cross" | awk '/libSDL3\.so/ { print $3 }')"
-[ -n "$sdl" ] && cp -L "$sdl" "$out/lib/"
+for lib in $(ldd "$out/tunki-cross" | awk '/libSDL3(_mixer)?\.so/ { print $3 }'); do
+    cp -L "$lib" "$out/lib/"
+done
 cp LICENSE "$out/"
 
 echo "== needed libraries"
