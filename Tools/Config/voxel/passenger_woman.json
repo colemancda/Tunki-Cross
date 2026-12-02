@@ -1,0 +1,3 @@
+{"name":"passenger_woman","voxel":0.03125,"shell":0.4,"yaw":180,"fit":{"axis":"y","size":0.62},
+ "palette":["E0157A","F7C6DA","E3261C","F5C518","1E9E4A","F2F2F2","6B4226","141414","C27A4A"],
+ "material_names":{"E0157A":"cloth_primary","F7C6DA":"cloth_trim","E3261C":"cloth_accent","F5C518":"cloth_accent2","1E9E4A":"cloth_accent3","6B4226":"cloth_hat","C27A4A":"skin"}}
