@@ -77,8 +77,27 @@ def emit(ti, a, b, c, depth):
         emit(ti, *q, depth + 1)
 
 
+def clip_y(tri, y, ax=1):
+    """Split a triangle along the plane (axis ax) = y; returns 1-3 triangles."""
+    side = [p[ax] >= y for p in tri]
+    if all(side) or not any(side):
+        return [tri]
+    lone = [i for i in range(3) if side.count(side[i]) == 1][0]
+    a, b, c = tri[lone], tri[(lone + 1) % 3], tri[(lone + 2) % 3]
+    ab = a + (b - a) * (y - a[ax]) / (b[ax] - a[ax])
+    ac = a + (c - a) * (y - a[ax]) / (c[ax] - a[ax])
+    return [(a, ab, ac), (ab, b, c), (ab, c, ac)]
+
+
+H0 = P[np.unique(T), 1].max()
 for ti in range(len(T)):
-    emit(ti, *(P[t].copy() for t in T[ti]), 0)
+    pieces = [tuple(P[t].copy() for t in T[ti])]
+    for f in cfg.get('y_cuts', []):  # straight color edges (stripes) at these fractions of height
+        pieces = [q for tri in pieces for q in clip_y(tri, f * H0)]
+    for ax_name, at in cfg.get('cuts', []):  # same, along x or z planes in model units
+        pieces = [q for tri in pieces for q in clip_y(tri, at, 'xyz'.index(ax_name))]
+    for tri in pieces:
+        emit(ti, *tri, 0)
 P = np.array(newP); T = np.array(newT); labels = np.array(labels)
 keep = np.unique(T)
 out_rgb = [tuple(c) for c in out_rgb]
@@ -91,8 +110,18 @@ for rc in cfg.get('recolor', []):
     m &= (C[:, 2] >= rc.get('z_min', -99)) & (C[:, 2] <= rc.get('z_max', 99))
     lum = np.array([np.mean(out_rgb[l]) for l in labels])
     m &= (lum >= rc.get('lum_min', -1)) & (lum <= rc.get('lum_max', 9))
+    if 'from' in rc:  # only faces currently showing one of these colors
+        src = {tuple(np.round(hex_rgb(h), 3)) for h in rc['from']}
+        m &= np.array([tuple(np.round(np.array(out_rgb[l], dtype=np.float64), 3)) in src for l in labels])
     out_rgb.append(tuple(hex_rgb(rc['to'])))
     labels = np.where(m, len(out_rgb) - 1, labels)
+
+if os.environ.get('FB_DEBUG'):  # where each color sits (fractions of height; x, z in units)
+    for l in np.unique(labels):
+        q = C[labels == l]
+        print('COLOR %02X%02X%02X' % tuple(int(round(v * 255)) for v in out_rgb[l]), len(q),
+              'y%%', np.round(np.percentile(q[:, 1] / H, [5, 25, 50, 75, 95]), 2),
+              'x', np.round(np.percentile(q[:, 0], [5, 50, 95]), 2), 'z', np.round(np.percentile(q[:, 2], [5, 50, 95]), 2))
 
 # merge identical output colors
 hexes = ['%02X%02X%02X' % tuple(int(round(x * 255)) for x in out_rgb[l]) for l in labels]
