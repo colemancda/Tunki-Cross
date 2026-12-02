@@ -23,6 +23,10 @@ private final class RowRecord {
     var vehicles: [MovingEntity] = []
     var logs: [MovingEntity] = []
     var llama: MovingEntity?
+    /// The animal's way along X (±1), which flips each time it turns round past the edge.
+    var walkDirection: Float = 0
+    /// Seconds left of the animal's turn round; it stands still while turning.
+    var walkTurnLeft: Float = 0
     var coins: [Int: SCNNode] = [:]
     /// Railway rows: the train (hidden between crossings), the signal lights, and the row's own clock.
     var train: MovingEntity?
@@ -535,6 +539,7 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
                 }
                 rowNode.addChildNode(llama)
                 record.llama = MovingEntity(node: llama, x: walk.startX, width: walk.walker.reach)
+                record.walkDirection = walk.direction
             }
             
         case .incaStone(let boulders, let coinXs):
@@ -739,6 +744,33 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         return v - LevelGenerator.laneHalfSpan
     }
     
+    /// How long an animal takes to turn round at the end of its path.
+    private static let walkTurnTime: Float = 0.5
+
+    /// Walks an animal along its row until it is wholly in the out-of-bounds strip past the edge of
+    /// the play area, then turns it half round, through facing the camera, and walks it back.
+    private func walkAndTurn(_ walker: MovingEntity, speed: Float, in record: RowRecord, dt: Float) {
+        if record.walkTurnLeft > 0 {
+            let step = min(dt, record.walkTurnLeft)
+            record.walkTurnLeft -= step
+            // The new direction is already set: a walker now heading -X turns from facing +X with a
+            // negative spin, which swings its head toward the camera (+Z) on the way round.
+            walker.node.eulerAngles.y += .init(record.walkDirection * .pi * step / Self.walkTurnTime)
+            if record.walkTurnLeft <= 0 {
+                walker.node.eulerAngles.y = .init(record.walkDirection > 0 ? -Float.pi / 2 : Float.pi / 2)
+            }
+            return
+        }
+        let end = Float(LevelGenerator.halfWidth) + 0.5 + walker.width / 2 + 0.3
+        walker.x += record.walkDirection * speed * dt
+        if abs(walker.x) >= end {
+            walker.x = walker.x > 0 ? end : -end
+            record.walkDirection = -record.walkDirection
+            record.walkTurnLeft = Self.walkTurnTime
+        }
+        walker.node.position.x = walker.x
+    }
+
     private func stepSimulation(time: TimeInterval) {
         let dt: Float
         if let last = lastUpdateTime {
@@ -766,8 +798,7 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
                 updateRailway(record, schedule)
             case .safeGrass(_, _, let walk?):
                 if let llama = record.llama {
-                    llama.x = Self.wrapped(llama.x + walk.direction * walk.speed * dt)
-                    llama.node.position.x = llama.x
+                    walkAndTurn(llama, speed: walk.speed, in: record, dt: dt)
                 }
             default:
                 break
