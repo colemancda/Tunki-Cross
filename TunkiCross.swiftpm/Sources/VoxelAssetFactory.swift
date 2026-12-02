@@ -254,6 +254,42 @@ final class VoxelAssetFactory {
         }
     }
     
+    /// Painted dashes along the near edge of a road row, merged into one node (one draw call).
+    func makeLaneDashes() -> SCNNode {
+        if let cached = templateCache["lane_dashes"] { return cached.clone() }
+        let root = SCNNode()
+        let dash = SCNBox(width: 0.7, height: 0.02, length: 0.09, chamferRadius: 0)
+        dash.materials = [material(hex: 0xE8DCC0)]
+        for i in 0..<24 {
+            let d = SCNNode(geometry: dash)
+            d.position = SCNVector3(-18 + Float(i) * 1.5, -0.025, 0.5)
+            root.addChildNode(d)
+        }
+        let merged = root.flattenedClone()
+        merged.castsShadow = false
+        templateCache["lane_dashes"] = merged
+        return merged.clone()
+    }
+    
+    /// Raised stone ledge past the playable edge, built from a few boxes so every row stays cheap to draw.
+    /// `step` (0, 1 or 2) varies the ledge height from row to row.
+    func makeCliff(side: Float, step: Int) -> SCNNode {
+        let key = "cliff_\(step)"
+        if let cached = templateCache[key] {
+            let node = cached.clone()
+            node.position.x = side * 9.5
+            return node
+        }
+        let root = SCNNode()
+        let h = 0.62 + Float(step) * 0.14
+        root.addChildNode(box(w: 5.6, h: CGFloat(h), l: 1, hex: 0x8A8A86, y: h / 2))
+        root.addChildNode(box(w: 5.6, h: 0.1, l: 1, hex: 0x6E9B3A, y: h + 0.05))
+        templateCache[key] = root
+        let node = root.clone()
+        node.position.x = side * 9.5
+        return node
+    }
+
     func makeCoin() -> SCNNode {
         return node(named: "inti_coin") {
             let root = SCNNode()
