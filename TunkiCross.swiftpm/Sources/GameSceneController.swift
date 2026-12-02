@@ -5,14 +5,14 @@ private final class MovingEntity {
     let node: SCNNode
     var x: Float
     let width: Float
-    /// Height of the model's top above the row; the player stands at this height on a log.
+    /// Height above the row that the player stands at on it (a log's top, a boat's deck).
     let top: Float
     
-    init(node: SCNNode, x: Float, width: Float) {
+    init(node: SCNNode, x: Float, width: Float, top: Float? = nil) {
         self.node = node
         self.x = x
         self.width = width
-        self.top = Float(node.boundingBox.max.y)
+        self.top = top ?? Float(node.boundingBox.max.y)
     }
 }
 
@@ -496,19 +496,23 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
                 rowNode.addChildNode(factory.makeLaneDashes())
             }
             for spawn in spawns {
-                let vNode = spawn.isCombi ? factory.makeCombi(direction: dir) : factory.makeMototaxi(direction: dir)
+                let vNode = factory.makeVehicle(spawn.kind, direction: dir)
                 vNode.position = SCNVector3(spawn.startX, 0, 0)
                 PartAnimator.spinWheels(of: vNode, speed: speed)
                 rowNode.addChildNode(vNode)
-                record.vehicles.append(MovingEntity(node: vNode, x: spawn.startX, width: Float(spawn.width)))
+                record.vehicles.append(MovingEntity(node: vNode, x: spawn.startX, width: spawn.kind.length))
             }
             
-        case .mountainRiver(_, _, let spawns):
+        case .mountainRiver(let dir, _, let spawns):
+            // Lake Titicaca is crossed on totora reed boats, sailing bow first; elsewhere on logs.
             for spawn in spawns {
-                let lNode = factory.makeLog(length: spawn.length)
+                let lNode = level == .titicaca
+                    ? factory.makeReedBoat(length: spawn.length, direction: dir)
+                    : factory.makeLog(length: spawn.length)
                 lNode.position = SCNVector3(spawn.startX, 0, 0)
                 rowNode.addChildNode(lNode)
-                record.logs.append(MovingEntity(node: lNode, x: spawn.startX, width: Float(spawn.length)))
+                record.logs.append(MovingEntity(node: lNode, x: spawn.startX, width: Float(spawn.length),
+                                                top: VoxelAssetFactory.floatingDeck))
             }
             
         case .railway(let schedule):
@@ -717,8 +721,8 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         switch currentRow.lane {
         case .dirtRoad(let dir, _, _):
             for v in currentRow.vehicles {
-                // Models are 1.8 (mototaxi) and 2.7 (combi) long in 2- and 3-tile slots; 0.25 is the Tunki's half-width.
-                let halfSpan = v.width * 0.45 + 0.25
+                // A vehicle's width is its length in tiles (VehicleKind.length); 0.25 is the Tunki's half-width.
+                let halfSpan = v.width * 0.5 + 0.25
                 if abs(playerWorldX - v.x) < halfSpan {
                     flattenPlayer(alongX: dir)
                     triggerGameOver(.trafficHit)
