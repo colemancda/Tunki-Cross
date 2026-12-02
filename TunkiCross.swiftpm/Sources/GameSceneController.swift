@@ -257,17 +257,8 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         let duration: TimeInterval = 0.13
         tunkiNode.eulerAngles.y = yaw
         
-        if let leftWing = tunkiNode.childNode(withName: "leftWing", recursively: true),
-           let rightWing = tunkiNode.childNode(withName: "rightWing", recursively: true) {
-            let flapUp = SCNAction.rotateTo(x: 0, y: 0, z: 0.65, duration: duration * 0.5)
-            let flapDown = SCNAction.rotateTo(x: 0, y: 0, z: 0, duration: duration * 0.5)
-            leftWing.runAction(.sequence([flapUp, flapDown]))
-            
-            let rUp = SCNAction.rotateTo(x: 0, y: 0, z: -0.65, duration: duration * 0.5)
-            let rDown = SCNAction.rotateTo(x: 0, y: 0, z: 0, duration: duration * 0.5)
-            rightWing.runAction(.sequence([rUp, rDown]))
-        }
-        
+        PartAnimator.hop(tunkiNode, duration: duration)
+
         let moveXZ = SCNAction.move(to: SCNVector3(Float(targetX), 0, Float(-targetZ)), duration: duration)
         let jumpUp = SCNAction.moveBy(x: 0, y: 0.52, z: 0, duration: duration * 0.5)
         jumpUp.timingMode = .easeOut
@@ -358,9 +349,8 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
                 llama.addChildNode(body)
                 llama.position = SCNVector3(walk.startX, 0, 0)
                 llama.eulerAngles.y = walk.direction > 0 ? -.pi / 2 : .pi / 2
-                // A short bob reads as walking.
-                let bob = SCNAction.sequence([.moveBy(x: 0, y: 0.06, z: 0, duration: 0.18), .moveBy(x: 0, y: -0.06, z: 0, duration: 0.18)])
-                body.runAction(.repeatForever(bob))
+                // About two thirds of a tile per stride, so faster llamas step faster.
+                PartAnimator.walk(body, stride: TimeInterval(min(max(0.65 / walk.speed, 0.4), 1.0)))
                 rowNode.addChildNode(llama)
                 record.llama = MovingEntity(node: llama, x: walk.startX, width: 0.9)
             }
@@ -375,7 +365,7 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
             }
             addCoins(coinXs, to: record)
             
-        case .dirtRoad(let dir, _, let spawns):
+        case .dirtRoad(let dir, let speed, let spawns):
             // Dashed line between two road rows so each lane reads on its own.
             if case .dirtRoad = rows[z - 1]?.lane {
                 rowNode.addChildNode(factory.makeLaneDashes())
@@ -383,6 +373,7 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
             for spawn in spawns {
                 let vNode = spawn.isCombi ? factory.makeCombi(direction: dir) : factory.makeMototaxi(direction: dir)
                 vNode.position = SCNVector3(spawn.startX, 0, 0)
+                PartAnimator.spinWheels(of: vNode, speed: speed)
                 rowNode.addChildNode(vNode)
                 record.vehicles.append(MovingEntity(node: vNode, x: spawn.startX, width: Float(spawn.width)))
             }
