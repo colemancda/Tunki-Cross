@@ -183,6 +183,9 @@ final class VoxelAssetFactory {
         // One tile long so neighbouring pieces join into a wall; the carved, mossy front faces the camera.
         "inti_coin": ModelFit(axis: .y, size: 0.5, yaw: 0, topAt: 0.62),
         "llama": ModelFit(axis: .footprint, size: 0.9),
+        // A full tile wide so neighbouring walls join; the mossy front faces the camera. The model is
+        // thin, so it is thickened across the row to stand like the stone around it.
+        "inca_wall": ModelFit(axis: .x, size: 1.0, laneSquash: 1.6, yaw: 0),
         "log_2": ModelFit(axis: .x, size: 1.88, depth: 0.76, topAt: floatingDeck),
         "log_3": ModelFit(axis: .x, size: 2.88, depth: 0.76, topAt: floatingDeck),
         // Vehicles are modelled facing +Z; a quarter turn points them along +X.
@@ -712,15 +715,16 @@ final class VoxelAssetFactory {
     /// How many differently laid wall tiles are built; each wall tile picks one.
     private static let stoneWallVariants = 6
 
-    /// One tile of Inca stone wall, built here rather than loaded: courses of fitted, pillowed granite
-    /// blocks over a dark core that shows in the joints, with some moss. The blocks run the full tile
-    /// width, so neighbouring tiles join into one wall.
+    /// One tile of mossy Inca stone wall (the inca_wall model). Its ends are cut flat, so neighbouring
+    /// tiles join into one wall. Without the model, a wall is built from blocks instead.
     func makeIncaWall() -> SCNNode {
-        let key = "stone_wall#\(Int.random(in: 0..<Self.stoneWallVariants))"
-        if let cached = templateCache[key] { return cached.clone() }
-        let wall = Self.buildStoneWall(material: { [unowned self] hex in material(hex: hex, roughness: 0.95) })
-        templateCache[key] = wall
-        return wall.clone()
+        node(named: "inca_wall") {
+            let key = "stone_wall#\(Int.random(in: 0..<Self.stoneWallVariants))"
+            if let cached = templateCache[key] { return cached.clone() }
+            let wall = Self.buildStoneWall(material: { [unowned self] hex in material(hex: hex, roughness: 0.95) })
+            templateCache[key] = wall
+            return wall.clone()
+        }
     }
 
     private static func buildStoneWall(material make: (UInt32) -> SCNMaterial) -> SCNNode {
