@@ -441,6 +441,19 @@ final class VoxelAssetFactory {
         return n
     }
 
+    /// Height of a dugout canoe's floor above the river row: the player stands inside the canoe, just
+    /// above the water (VoxAI model floor 0.22 high, hull 1.6 at the raised ends).
+    static let canoeFloor: Float = -0.12
+
+    /// A dugout canoe `length` tiles long (2 or 3) for Amazon rivers, paddled bow first along `direction`.
+    /// One model serves both lengths, fitted like the log of that length but a little narrower.
+    func makeDugoutCanoe(length: Int, direction: Float) -> SCNNode {
+        let fit = ModelFit(axis: .x, size: Float(length) - 0.12, depth: 0.62, yaw: .pi / 2, topAt: Self.canoeFloor, deck: 0.22)
+        let n = node(named: "dugout_canoe", variant: "\(length)", fit: fit) { makeLog(length: length) }
+        n.eulerAngles.y = direction > 0 ? 0 : .pi
+        return n
+    }
+
     func makeVehicle(_ kind: VehicleKind, direction: Float) -> SCNNode {
         switch kind {
         case .mototaxi: return makeMototaxi(direction: direction)
@@ -703,8 +716,17 @@ final class VoxelAssetFactory {
         return tree
     }
     
-    func makeBoulder() -> SCNNode {
-        return node(named: "boulder") {
+    /// The boulder's granite and moss repainted as sun-baked sandstone with drifted sand, for the desert.
+    private static let sandstone: [String: UInt32] = [
+        "Weathered_charcoal_granite": 0x9C6B43, "Warm_silver_granite": 0xC89A64, "Fresh_fracture_silver": 0xD9B47E,
+        "Pale_exposed_quartz_granite": 0xE6C894, "Oxidized_granite_pixels": 0xB07A4A, "Light_feldspar_pixels": 0xDDBB86,
+        "Smoky_feldspar_pixels": 0xA8774C, "Sunlit_quartz_pixels": 0xEBD3A3, "Dense_moss_cushion": 0xD8BE8A,
+        "Vivid_chartreuse_moss": 0xE2C997, "Young_lime_moss_tips": 0xEAD3A5, "Shadowed_moss_roots": 0xB8925E,
+    ]
+
+    /// A mossy granite boulder, or with `sandstone` a sandstone one for the desert.
+    func makeBoulder(sandstone: Bool = false) -> SCNNode {
+        return node(named: "boulder", variant: sandstone ? "sandstone" : "", colors: sandstone ? Self.sandstone : [:]) {
             let root = SCNNode()
             root.addChildNode(box(w: 0.82, h: 0.64, l: 0.82, hex: 0x757575, x: 0, y: 0.32, z: 0))
             root.addChildNode(box(w: 0.58, h: 0.24, l: 0.58, hex: 0x689F38, x: 0.04, y: 0.68, z: -0.04))
