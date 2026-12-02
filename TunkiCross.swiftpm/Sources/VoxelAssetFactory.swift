@@ -193,7 +193,7 @@ final class VoxelAssetFactory {
         "horse": ModelFit(axis: .footprint, size: 1.9),
         "wild_boar": ModelFit(axis: .footprint, size: 1.15),
         "sheep": ModelFit(axis: .footprint, size: 0.95),
-        "vulture": ModelFit(axis: .footprint, size: 1.1),
+        "vulture": ModelFit(axis: .x, size: 1.7),  // wingspan: it stands with its wings spread
         "green_parrot": ModelFit(axis: .footprint, size: 1.0),
         // A full tile wide so neighbouring walls join; the mossy front faces the camera. The model is
         // thin, so it is thickened across the row to stand like the stone around it.
