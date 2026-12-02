@@ -488,14 +488,25 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
             addCoins(coinXs, to: record)
             if let walk {
                 let llama = SCNNode()
-                let body = level == .amazon ? factory.makeJaguar() : factory.makeLlama()
+                let body: SCNNode
+                let reach: Float
+                switch level.walker {
+                case .llama: body = factory.makeLlama(); reach = 0.9
+                case .jaguar: body = factory.makeJaguar(); reach = 1.4
+                case .seaLion: body = factory.makeSeaLion(); reach = 1.2
+                }
                 llama.addChildNode(body)
                 llama.position = SCNVector3(walk.startX, 0, 0)
                 llama.eulerAngles.y = walk.direction > 0 ? -.pi / 2 : .pi / 2
-                // About two thirds of a tile per stride, so faster llamas step faster.
-                PartAnimator.walk(body, stride: TimeInterval(min(max(0.65 / walk.speed, 0.4), 1.0)))
+                // About two thirds of a tile per stride, so faster animals step faster.
+                let stride = TimeInterval(min(max(0.65 / walk.speed, 0.4), 1.0))
+                if level.walker == .seaLion {
+                    PartAnimator.flipperGallop(body, stride: stride)
+                } else {
+                    PartAnimator.walk(body, stride: stride)
+                }
                 rowNode.addChildNode(llama)
-                record.llama = MovingEntity(node: llama, x: walk.startX, width: level == .amazon ? 1.4 : 0.9)
+                record.llama = MovingEntity(node: llama, x: walk.startX, width: reach)
             }
             
         case .incaStone(let boulders, let coinXs):
@@ -769,7 +780,11 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
             if let llama = currentRow.llama, abs(playerWorldX - llama.x) < llama.width * 0.5 + 0.25 {
                 // Hit on the side the llama came from, so the player falls over toward the other side.
                 knockOver(toward: llama.x < playerWorldX ? 1 : -1)
-                triggerGameOver(level == .amazon ? .jaguarPounce : .llamaKick)
+                switch level.walker {
+                case .llama: triggerGameOver(.llamaKick)
+                case .jaguar: triggerGameOver(.jaguarPounce)
+                case .seaLion: triggerGameOver(.seaLionBump)
+                }
                 return
             }
             
@@ -998,7 +1013,7 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         hop = nil
         queuedHop = nil
         switch reason {
-        case .trafficHit, .trainHit, .jaguarPounce: SoundPlayer.shared.play(.hit)
+        case .trafficHit, .trainHit, .jaguarPounce, .seaLionBump: SoundPlayer.shared.play(.hit)
         case .llamaKick: SoundPlayer.shared.play(.kick)
         case .drowned, .driftedOffScreen: SoundPlayer.shared.play(.splash)
         case .condorSnatch: break // the screech already played as it grabbed the player
