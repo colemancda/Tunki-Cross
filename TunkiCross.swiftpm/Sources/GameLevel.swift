@@ -72,10 +72,11 @@ enum GameLevel: String, CaseIterable, Identifiable {
                 RowMix(safe: 35, stone: 100, pasture: 0, scenery: 24, rail: 1, road: 0.62), // Inca ruins
             ]
         case .amazon:
-            // Rivers everywhere, thick jungle between them and only the odd dirt track.
+            // Rivers everywhere, thick jungle between them with jaguars prowling the clearings, and
+            // only the odd dirt track.
             return [
-                RowMix(safe: 34, stone: 0, pasture: 0, scenery: 34, rail: 0, road: 0.25),
-                RowMix(safe: 26, stone: 0, pasture: 0, scenery: 30, rail: 0, road: 0.2),
+                RowMix(safe: 34, stone: 0, pasture: 14, scenery: 34, rail: 0, road: 0.25),
+                RowMix(safe: 26, stone: 0, pasture: 12, scenery: 30, rail: 0, road: 0.2),
             ]
         case .coastalDesert:
             // Sand and cactus, the busy Panamericana, and only a rare irrigation canal.
