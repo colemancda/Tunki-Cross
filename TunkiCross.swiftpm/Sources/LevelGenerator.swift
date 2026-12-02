@@ -98,10 +98,11 @@ struct LevelGenerator {
         for x in -Self.halfWidth...Self.halfWidth where Int.random(in: 0..<100) < 8 {
             coins.insert(x)
         }
-        let walker = level.walker
+        let walker = level.walkers.randomElement() ?? .llama
         let llama = LlamaWalk(
+            walker: walker,
             direction: Bool.random() ? 1.0 : -1.0,
-            speed: Float.random(in: walker.speeds) + difficulty * (walker == .seaLion ? 0.6 : 1.2),
+            speed: Float.random(in: walker.speeds) + difficulty * walker.speedUp,
             // Start inside the play area so the llama is on screen when the row appears.
             startX: startX ?? Float.random(in: -Float(Self.halfWidth - 1)...Float(Self.halfWidth - 1))
         )
