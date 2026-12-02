@@ -8,6 +8,8 @@ final class GameCenter: ObservableObject {
     static let shared = GameCenter()
 
     static let leaderboardID = "com.colemancda.tunkicross.highscore"
+    /// Every Inti coin the player has collected, over all runs.
+    static let coinsLeaderboardID = "com.colemancda.tunkicross.coins"
 
     enum Achievement: String, CaseIterable {
         case firstSteps = "first_steps"
@@ -84,6 +86,8 @@ final class GameCenter: ObservableObject {
                 if self.isAuthenticated {
                     await self.loadCompleted()
                     self.reportCollections()
+                    // Coins collected before signing in count too.
+                    self.submit(coins: UserDefaults.standard.integer(forKey: "tunki_coins"))
                 } else if let error {
                     print("Game Center unavailable: \(error.localizedDescription)")
                 }
@@ -107,15 +111,15 @@ final class GameCenter: ObservableObject {
         #endif
     }
 
-    /// Opens the Game Center dashboard on the leaderboard.
+    /// Opens the Game Center dashboard on the list of leaderboards (high score and coins).
     func showLeaderboard() {
         guard isAuthenticated else { return }
         #if os(iOS)
-        let dashboard = GKGameCenterViewController(leaderboardID: Self.leaderboardID, playerScope: .global, timeScope: .allTime)
+        let dashboard = GKGameCenterViewController(state: .leaderboards)
         dashboard.gameCenterDelegate = DashboardCloser.shared
         Self.present(dashboard)
         #else
-        GKAccessPoint.shared.trigger(leaderboardID: Self.leaderboardID, playerScope: .global, timeScope: .allTime) {}
+        GKAccessPoint.shared.trigger(state: .leaderboards) {}
         #endif
     }
 
@@ -124,6 +128,14 @@ final class GameCenter: ObservableObject {
         guard isAuthenticated, score > 0 else { return }
         GKLeaderboard.submitScore(score, context: 0, player: GKLocalPlayer.local, leaderboardIDs: [Self.leaderboardID]) { error in
             if let error { print("Score not sent: \(error.localizedDescription)") }
+        }
+    }
+
+    /// Posts the player's lifetime coin total to the coins leaderboard.
+    func submit(coins: Int) {
+        guard isAuthenticated, coins > 0 else { return }
+        GKLeaderboard.submitScore(coins, context: 0, player: GKLocalPlayer.local, leaderboardIDs: [Self.coinsLeaderboardID]) { error in
+            if let error { print("Coins not sent: \(error.localizedDescription)") }
         }
     }
 
