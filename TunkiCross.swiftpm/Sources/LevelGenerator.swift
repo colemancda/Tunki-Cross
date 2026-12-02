@@ -142,9 +142,9 @@ struct LevelGenerator {
             var group: [VehicleSpawn] = []
             var end = x
             for _ in 0..<Int.random(in: 1...largestGroup) {
-                let isCombi = Bool.random()
-                let slot: Float = isCombi ? 3 : 2
-                group.append(VehicleSpawn(startX: end + slot / 2, width: Int(slot), isCombi: isCombi))
+                let kind = VehicleKind.random()
+                let slot = Float(kind.slot)
+                group.append(VehicleSpawn(startX: end + slot / 2, kind: kind))
                 end += slot + Float.random(in: 0.6...1.6)
             }
             let gap = Float.random(in: 5...9) - difficulty * 2
@@ -155,7 +155,7 @@ struct LevelGenerator {
         }
         let offset = Float.random(in: 0..<span)
         vehicles = vehicles.map {
-            VehicleSpawn(startX: Self.wrapped($0.startX + offset), width: $0.width, isCombi: $0.isCombi)
+            VehicleSpawn(startX: Self.wrapped($0.startX + offset), kind: $0.kind)
         }
         return .dirtRoad(direction: dir, speed: baseSpeed, vehicles: vehicles)
     }
