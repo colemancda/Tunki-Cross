@@ -12,6 +12,8 @@ typealias PlatformColor = UIColor
 final class VoxelAssetFactory {
     static let shared = VoxelAssetFactory()
     private var templateCache: [String: SCNNode] = [:]
+    /// Each bundled model as loaded from its file, so color and passenger variants don't read it again.
+    private var loadedModels: [String: SCNNode] = [:]
     
     private init() {}
     
@@ -38,46 +40,98 @@ final class VoxelAssetFactory {
     }
     
     /// Attempts to load a textureless USDZ from bundle; falls back to procedural voxel geometry.
-    func node(named name: String, fallback: () -> SCNNode) -> SCNNode {
-        if let cached = templateCache[name] {
+    /// A `variant` is a differently dressed copy of the model, kept as its own template: other
+    /// `riders` than the model's own, and materials repainted by name (`colors`).
+    func node(named name: String, variant: String = "", riders: [Rider]? = nil, colors: [String: UInt32] = [:],
+              fallback: () -> SCNNode) -> SCNNode {
+        let key = variant.isEmpty ? name : "\(name)#\(variant)"
+        if let cached = templateCache[key] {
             return cached.clone()
         }
         
         if let wrapper = loadModel(named: name) {
             if let fit = Self.modelFits[name] {
-                for rider in fit.riders {
+                for rider in riders ?? fit.riders {
                     seat(rider, in: wrapper, laneSquash: fit.depth == nil ? fit.laneSquash : 1)
                 }
                 normalize(wrapper, fit: fit)
             }
-            templateCache[name] = wrapper
+            repaint(wrapper, colors)
+            templateCache[key] = wrapper
             return wrapper.clone()
         }
 
-        let built = fallback()
+        let built = templateCache[name] ?? fallback()
         templateCache[name] = built
+        templateCache[key] = built
         return built.clone()
     }
 
-    /// The bundled USDZ as it is, in its own units, or nil if it is missing.
+    /// The bundled USDZ as it is, in its own units, or nil if it is missing. Every call gets its own
+    /// nodes; they share geometry, so `repaint` copies a geometry before changing it.
     private func loadModel(named name: String) -> SCNNode? {
-        guard let url = Bundle.main.url(forResource: name, withExtension: "usdz", subdirectory: "Models") ??
-                        Bundle.main.url(forResource: name, withExtension: "usdz"),
-              let scene = try? SCNScene(url: url, options: nil) else { return nil }
+        if loadedModels[name] == nil {
+            guard let url = Bundle.main.url(forResource: name, withExtension: "usdz", subdirectory: "Models") ??
+                            Bundle.main.url(forResource: name, withExtension: "usdz"),
+                  let scene = try? SCNScene(url: url, options: nil) else { return nil }
+            let model = SCNNode()
+            for child in scene.rootNode.childNodes {
+                model.addChildNode(child)
+            }
+            loadedModels[name] = model
+        }
         let wrapper = SCNNode()
-        for child in scene.rootNode.childNodes {
+        for child in loadedModels[name]!.childNodes {
             wrapper.addChildNode(child.clone())
         }
         return wrapper
     }
 
+    /// Gives the named materials new base colors, on copies, so other variants keep theirs.
+    private func repaint(_ root: SCNNode, _ colors: [String: UInt32]) {
+        guard !colors.isEmpty else { return }
+        root.enumerateHierarchy { node, _ in
+            guard let geometry = node.geometry,
+                  geometry.materials.contains(where: { colors[$0.name ?? ""] != nil }),
+                  let copy = geometry.copy() as? SCNGeometry else { return }
+            copy.materials = geometry.materials.map { original in
+                guard let hex = colors[original.name ?? ""], let painted = original.copy() as? SCNMaterial else { return original }
+                painted.diffuse.contents = Self.color(hex)
+                return painted
+            }
+            node.geometry = copy
+        }
+    }
+
+    private static func color(_ hex: UInt32) -> PlatformColor {
+        PlatformColor(red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
+                      blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+    }
+
+    /// `hex` darkened (k < 1) or blended toward white (k > 1, where 2 is white).
+    private static func shade(_ hex: UInt32, _ k: Float) -> UInt32 {
+        func channel(_ shift: UInt32) -> UInt32 {
+            let c = Float((hex >> shift) & 0xFF)
+            let v = k <= 1 ? c * k : c + (255 - c) * (k - 1)
+            return UInt32(min(max(v.rounded(), 0), 255)) << shift
+        }
+        return channel(16) | channel(8) | channel(0)
+    }
+
+    /// One color for a group of materials, each a shade of it: [material name: shade factor].
+    private static func paint(_ hex: UInt32, _ group: [String: Float]) -> [String: UInt32] {
+        group.mapValues { shade(hex, $0) }
+    }
+
     /// A passenger seated in a vehicle. Both models are Y up and face +Z; values are in their own units.
-    private struct Rider {
+    struct Rider {
         var model: String
         /// The vehicle seat: cushion top (y) and the front of its backrest (z).
         var seatY: Float, seatZ: Float
         /// The passenger's own seat surface (y) and back (z).
         var anchorY: Float, anchorZ: Float
+        /// Repainted materials of this passenger (clothing).
+        var colors: [String: UInt32] = [:]
     }
 
     /// Passenger size against the vehicle model. Checked in Blender for the mototaxi: at 0.40 the man
@@ -88,6 +142,7 @@ final class VoxelAssetFactory {
     /// back by the lane squash so people keep their shape; at 0.40 they still fit the narrowed cabin.
     private func seat(_ rider: Rider, in vehicle: SCNNode, laneSquash: Float) {
         guard let person = loadModel(named: rider.model) else { return }
+        repaint(person, rider.colors)
         let k = Self.riderScale
         person.scale = SCNVector3(k / laneSquash, k, k)
         // Lifted 0.02 so the passenger sits on the cushion instead of inside it.
@@ -122,16 +177,13 @@ final class VoxelAssetFactory {
         "cloud_tree": ModelFit(axis: .footprint, size: 0.95),
         "boulder": ModelFit(axis: .footprint, size: 0.86),
         // One tile long so neighbouring pieces join into a wall; the carved, mossy front faces the camera.
-        "inca_wall": ModelFit(axis: .x, size: 1.0, yaw: 0),
         "inti_coin": ModelFit(axis: .y, size: 0.5, yaw: 0, topAt: 0.62),
         "llama": ModelFit(axis: .footprint, size: 0.9),
         "log_2": ModelFit(axis: .x, size: 1.88, depth: 0.76, topAt: 0.08),
         "log_3": ModelFit(axis: .x, size: 2.88, depth: 0.76, topAt: 0.08),
         // Vehicles are modelled facing +Z; a quarter turn points them along +X.
-        "mototaxi_blue": ModelFit(axis: .x, size: 1.8, laneSquash: 0.66, yaw: .pi / 2, riders: [
-            Rider(model: "passenger_man", seatY: 1.81, seatZ: 0.23, anchorY: 0, anchorZ: -0.8),
-            Rider(model: "passenger_woman", seatY: 1.90, seatZ: -2.24, anchorY: 1.48, anchorZ: -0.8),
-        ]),
+        // The driver always rides; makeMototaxi adds a back passenger to some.
+        "mototaxi_blue": ModelFit(axis: .x, size: 1.8, laneSquash: 0.66, yaw: .pi / 2, riders: [mototaxiDriver]),
         "combi_bus": ModelFit(axis: .x, size: 2.7, laneSquash: 0.66, yaw: .pi / 2),
         // Locomotive and two carriages, as long as the train the game moves; narrowed to about 0.9 tiles.
         "train": ModelFit(axis: .x, size: TrainSchedule.length, laneSquash: 0.75, yaw: .pi / 2),
@@ -209,8 +261,17 @@ final class VoxelAssetFactory {
         return node(named: character.rawValue) { makeTunki() }
     }
     
+    /// Llama coats: caramel (as modelled), cream, brown and dark chocolate, each with its pale parts.
+    private static let llamaCoats: [(wool: UInt32, pale: UInt32)?] = [nil, (0xE6D0A4, 0xFFF4DE), (0x9A6438, 0xE9D3B0), (0x5E3A24, 0xD2B68E)]
+
     func makeLlama() -> SCNNode {
-        return node(named: "llama") {
+        let coat = Int.random(in: 0..<Self.llamaCoats.count)
+        var colors: [String: UInt32] = [:]
+        if let c = Self.llamaCoats[coat] {
+            colors.merge(Self.paint(c.wool, ["Honey_tan_wool": 1, "Sunlit_caramel_fleece": 1.07, "Deep_caramel_locks": 0.86])) { $1 }
+            colors.merge(Self.paint(c.pale, ["Warm_ivory_wool": 1, "Pale_ivory_tips": 1.04, "Oatmeal_wool_shade": 0.92])) { $1 }
+        }
+        return node(named: "llama", variant: "\(coat)", colors: colors) {
             let root = SCNNode()
             for (x, z) in [(-0.16, -0.22), (0.16, -0.22), (-0.16, 0.22), (0.16, 0.22)] as [(Float, Float)] {
                 root.addChildNode(box(w: 0.12, h: 0.34, l: 0.12, hex: 0x8D6E4A, x: x, y: 0.17, z: z))
@@ -255,8 +316,57 @@ final class VoxelAssetFactory {
         }
     }
     
+    private static let mototaxiDriver = Rider(model: "passenger_man", seatY: 1.81, seatZ: 0.23, anchorY: 0, anchorZ: -0.8)
+    /// Back bench passengers; the man sits as he does on the driver's saddle.
+    private static let mototaxiBackSeat = [
+        Rider(model: "passenger_man", seatY: 1.90, seatZ: -2.24, anchorY: 0, anchorZ: -0.8),
+        Rider(model: "passenger_woman", seatY: 1.90, seatZ: -2.24, anchorY: 1.48, anchorZ: -0.8),
+    ]
+    /// Mototaxi paint: canopy, body and the stripe along it. The first is the model's own.
+    private static let mototaxiPaints: [(canopy: UInt32, body: UInt32, stripe: UInt32)] = [
+        (0xFFD100, 0x0057E5, 0xFF0013), (0x2F6BEB, 0xE3201B, 0xFFD100),
+        (0xE3201B, 0xFFC400, 0x0057E5), (0xFFD100, 0xE3201B, 0x0057E5),
+    ]
+    /// Clothing colors for the people: the modelled reds and pinks, blue, green and purple.
+    private static let clothing: [UInt32?] = [nil, 0x1E5BD6, 0x1E9E4A, 0x7B2FB5]
+
+    private static func clothes(_ index: Int, of model: String) -> [String: UInt32] {
+        guard let hex = clothing[index] else { return [:] }
+        switch model {
+        case "passenger_man":
+            return paint(hex, ["Vermilion_wool": 1, "Scarlet_edge_yarn": 1.1, "Crimson_shadow_yarn": 0.72])
+        case "passenger_woman":
+            return paint(hex, ["Bougainvillea_pink_woven_cloth": 1, "Rose_pink_skirt_light": 1.06,
+                               "Deep_raspberry_lower_flounce": 0.78, "Pale_pink_skirt_ribbon": 1.6])
+        default:
+            return [:]
+        }
+    }
+
     func makeMototaxi(direction: Float) -> SCNNode {
-        let n = node(named: "mototaxi_blue") {
+        let paint = Int.random(in: 0..<Self.mototaxiPaints.count)
+        let driverClothes = Int.random(in: 0..<Self.clothing.count)
+        // No back passenger, the man or the woman.
+        let back = Int.random(in: -1..<Self.mototaxiBackSeat.count)
+        let backClothes = Int.random(in: 0..<Self.clothing.count)
+        var driver = Self.mototaxiDriver
+        driver.colors = Self.clothes(driverClothes, of: driver.model)
+        var riders = [driver]
+        var variant = "\(paint)-\(driverClothes)"
+        if back >= 0 {
+            var passenger = Self.mototaxiBackSeat[back]
+            passenger.colors = Self.clothes(backClothes, of: passenger.model)
+            riders.append(passenger)
+            variant += "-\(back)\(backClothes)"
+        }
+        var colors: [String: UInt32] = [:]
+        if paint > 0 {
+            let p = Self.mototaxiPaints[paint]
+            colors.merge(Self.paint(p.canopy, ["Taxi_yellow_structural_enamel": 1, "Golden_yellow_roof_crown": 1.1, "Yellow_folded_edge": 0.93])) { $1 }
+            colors.merge(Self.paint(p.body, ["Royal_blue_enamel": 1, "Cobalt_fender_enamel": 1.08, "Shadow_blue_lower_valance": 0.82])) { $1 }
+            colors["Signal_red_painted_beltline"] = p.stripe
+        }
+        let n = node(named: "mototaxi_blue", variant: variant, riders: riders, colors: colors) {
             let root = SCNNode()
             // Blue lower chassis & yellow canopy
             root.addChildNode(box(w: 1.45, h: 0.42, l: 0.78, hex: 0x1E56A0, x: 0, y: 0.28, z: 0))
@@ -271,8 +381,22 @@ final class VoxelAssetFactory {
         return n
     }
     
+    /// Combi paint: body, the livery band and its accent stripe. The first is the model's own.
+    private static let combiPaints: [(body: UInt32, livery: UInt32, accent: UInt32)] = [
+        (0xF2F2F2, 0xCE0091, 0x008A94), (0x1FB5C4, 0xF5C400, 0xD0218B),
+        (0xF2F2F2, 0x2E9E44, 0xE3201B), (0xF5C400, 0x1E56C8, 0xF2F2F2),
+    ]
+
     func makeCombi(direction: Float) -> SCNNode {
-        let n = node(named: "combi_bus") {
+        let paint = Int.random(in: 0..<Self.combiPaints.count)
+        var colors: [String: UInt32] = [:]
+        if paint > 0 {
+            let p = Self.combiPaints[paint]
+            colors.merge(Self.paint(p.body, ["Warm_white_enamel": 1, "Cool_white_roof_edging": 0.93])) { $1 }
+            colors.merge(Self.paint(p.livery, ["Fuchsia_route_livery": 1, "Shadowed_magenta_returns": 0.58])) { $1 }
+            colors["Turquoise_route_accent"] = p.accent
+        }
+        let n = node(named: "combi_bus", variant: "\(paint)", colors: colors) {
             let root = SCNNode()
             // White Peruvian combi with teal & magenta stripes
             root.addChildNode(box(w: 2.45, h: 0.34, l: 0.84, hex: 0xE0E0E0, x: 0, y: 0.26, z: 0))
@@ -317,13 +441,83 @@ final class VoxelAssetFactory {
         }
     }
     
+    /// How many differently laid wall tiles are built; each wall tile picks one.
+    private static let stoneWallVariants = 6
+
+    /// One tile of Inca stone wall, built here rather than loaded: courses of fitted, pillowed granite
+    /// blocks over a dark core that shows in the joints, with some moss. The blocks run the full tile
+    /// width, so neighbouring tiles join into one wall.
     func makeIncaWall() -> SCNNode {
-        return node(named: "inca_wall") {
-            let root = SCNNode()
-            root.addChildNode(box(w: 1.0, h: 0.28, l: 0.4, hex: 0x9E9E98, y: 0.14))
-            root.addChildNode(box(w: 0.7, h: 0.24, l: 0.4, hex: 0xAAAAA4, x: -0.12, y: 0.4))
-            return root
+        let key = "stone_wall#\(Int.random(in: 0..<Self.stoneWallVariants))"
+        if let cached = templateCache[key] { return cached.clone() }
+        let wall = Self.buildStoneWall(material: { [unowned self] hex in material(hex: hex, roughness: 0.95) })
+        templateCache[key] = wall
+        return wall.clone()
+    }
+
+    private static func buildStoneWall(material make: (UInt32) -> SCNMaterial) -> SCNNode {
+        // One material per color, so the flattened wall draws in a few calls.
+        var made: [UInt32: SCNMaterial] = [:]
+        func material(_ hex: UInt32) -> SCNMaterial {
+            if let m = made[hex] { return m }
+            let m = make(hex)
+            made[hex] = m
+            return m
         }
+        let stones: [UInt32] = [0xA9A59B, 0xB6B1A5, 0x9D988D, 0xBEB9AC, 0x928D83, 0xAFA99C]
+        let depth: Float = 0.66, joint: Float = 0.018
+        let root = SCNNode()
+        let courses: [Float] = [Float.random(in: 0.24...0.3), Float.random(in: 0.2...0.26), Float.random(in: 0.17...0.22)]
+        let height = courses.reduce(0, +)
+
+        let core = SCNNode(geometry: SCNBox(width: 1.0, height: CGFloat(height - 0.03), length: CGFloat(depth - 0.1), chamferRadius: 0))
+        core.geometry?.materials = [material(0x4A463F)]
+        core.position = SCNVector3(0, (height - 0.03) / 2, 0)
+        root.addChildNode(core)
+
+        var y: Float = 0
+        for (row, h) in courses.enumerated() {
+            // Upper courses step in a little, the way Inca walls lean back.
+            let d = depth - Float(row) * 0.05
+            var x: Float = -0.5
+            while x < 0.5 - 0.001 {
+                var w = Float.random(in: 0.22...0.5)
+                if 0.5 - (x + w) < 0.18 { w = 0.5 - x }  // no sliver at the tile edge
+                let block = SCNBox(width: CGFloat(w - joint), height: CGFloat(h - joint),
+                                   length: CGFloat(d - Float.random(in: 0...0.04)), chamferRadius: CGFloat(min(w, h) * 0.12))
+                block.chamferSegmentCount = 2
+                block.materials = [material(stones.randomElement()!)]
+                let node = SCNNode(geometry: block)
+                node.position = SCNVector3(x + w / 2, y + h / 2, Float.random(in: -0.012...0.012))
+                root.addChildNode(node)
+                x += w
+            }
+            y += h
+        }
+
+        // Moss tufts on the top and spilling over the front and back edges.
+        let moss: [UInt32] = [0x6E9B3A, 0x86AE4A, 0x5C8A32]
+        for _ in 0..<Int.random(in: 2...4) {
+            let w = CGFloat.random(in: 0.12...0.26), l = CGFloat.random(in: 0.1...0.22)
+            let tuft = SCNNode(geometry: SCNBox(width: w, height: 0.05, length: l, chamferRadius: 0.01))
+            tuft.geometry?.materials = [material(moss.randomElement()!)]
+            let edge = depth / 2 - 0.1 - Float(courses.count - 1) * 0.025
+            tuft.position = SCNVector3(Float.random(in: -0.4...0.4), height + 0.02, Float.random(in: -edge...edge))
+            root.addChildNode(tuft)
+        }
+        for _ in 0..<Int.random(in: 1...3) {
+            let side: Float = Bool.random() ? 1 : -1
+            let h = CGFloat.random(in: 0.08...0.2)
+            let drip = SCNNode(geometry: SCNBox(width: CGFloat.random(in: 0.08...0.18), height: h, length: 0.04, chamferRadius: 0.01))
+            drip.geometry?.materials = [material(moss.randomElement()!)]
+            let face = (depth - Float(courses.count - 1) * 0.05) / 2
+            drip.position = SCNVector3(Float.random(in: -0.42...0.42), height - Float(h) / 2, side * (face + 0.01))
+            root.addChildNode(drip)
+        }
+
+        let wall = root.flattenedClone()
+        wall.castsShadow = true
+        return wall
     }
     
     /// Painted dashes along the near edge of a road row, merged into one node (one draw call).
