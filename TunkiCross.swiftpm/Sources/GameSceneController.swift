@@ -5,11 +5,14 @@ private final class MovingEntity {
     let node: SCNNode
     var x: Float
     let width: Float
+    /// Height of the model's top above the row; the player stands at this height on a log.
+    let top: Float
     
     init(node: SCNNode, x: Float, width: Float) {
         self.node = node
         self.x = x
         self.width = width
+        self.top = Float(node.boundingBox.max.y)
     }
 }
 
@@ -320,21 +323,46 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         return .column(Int(x.rounded()))
     }
     
-    /// Where the player stands between hops: the center of its tile, at ground level.
+    /// Top of each lane's ground strip.
+    private static func groundTop(of lane: LaneType) -> Float {
+        switch lane {
+        case .safeGrass, .incaStone, .railway: return 0
+        case .dirtRoad: return -0.03
+        case .mountainRiver: return -0.17
+        }
+    }
+    
+    /// Top of the rail sleepers (VoxelAssetFactory.makeRailTracks), which the player stands on.
+    private static let sleeperTop: Float = 0.05
+    
+    /// The height the player stands at in row `z` off any log: on the ground, or on the sleepers of
+    /// a railway. Open water is the only surface the player goes into; it lands level with the
+    /// banks and sinkPlayer takes it under.
+    private func standingHeight(inRow z: Int) -> Float {
+        switch rows[z]?.lane {
+        case .railway?: return Self.sleeperTop
+        case .mountainRiver?, nil: return 0
+        case let lane?: return Self.groundTop(of: lane)
+        }
+    }
+    
+    /// Where the player stands between hops: the center of its tile, on top of its surface.
     private var restingPosition: SIMD3<Float> {
-        let x = ride.map { Self.tileX($0.tile, of: $0.log, after: 0, in: nil) } ?? Float(playerGridX)
-        return SIMD3(x, 0, Float(-playerGridZ))
+        if let ride {
+            return SIMD3(Self.tileX(ride.tile, of: ride.log, after: 0, in: nil), ride.log.top, Float(-playerGridZ))
+        }
+        return SIMD3(Float(playerGridX), standingHeight(inRow: playerGridZ), Float(-playerGridZ))
     }
     
     /// Moves the player `dt` seconds further through the hop: straight toward the landing tile
-    /// (following it if it is on a moving log) in a parabola, ending exactly on the tile.
+    /// (following it if it is on a moving log) in an arc, ending exactly on the tile's surface.
     private func advanceHop(by dt: Float) {
         guard let current = hop else { return }
         let elapsed = current.elapsed + dt
         let t = min(1, elapsed / Float(hopDuration))
         let end = restingPosition
         var position = current.from + (end - current.from) * t
-        position.y = 4 * hopHeight * t * (1 - t)
+        position.y += 4 * hopHeight * t * (1 - t)
         if t >= 1 {
             hop = nil
             position = end
@@ -382,29 +410,23 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         
         // Ground strip, running on past the playable edge; nothing marks the edge itself.
         let groundHex: UInt32
-        let groundY: Float
         switch lane {
         case .safeGrass:
             groundHex = (z % 2 == 0) ? 0x7CB342 : 0x689F38
-            groundY = -0.15
         case .incaStone:
             groundHex = (z % 2 == 0) ? 0x9E9E9E : 0x8D8D8D
-            groundY = -0.15
         case .dirtRoad:
             groundHex = 0x8D6E63
-            groundY = -0.18
         case .mountainRiver:
             groundHex = 0x29B6F6
-            groundY = -0.32
         case .railway:
             groundHex = 0x6D6259
-            groundY = -0.15
         }
         
         let stripGeom = SCNBox(width: 27, height: 0.3, length: 1.0, chamferRadius: 0)
         stripGeom.materials = [factory.material(hex: groundHex)]
         let stripNode = SCNNode(geometry: stripGeom)
-        stripNode.position = SCNVector3(0, groundY, 0)
+        stripNode.position = SCNVector3(0, Self.groundTop(of: lane) - 0.15, 0)
         rowNode.addChildNode(stripNode)
         
         switch lane {
@@ -779,12 +801,13 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
     private func flattenPlayer(alongX direction: Float) {
         let live = tunkiNode.presentation
         let flat = tunkiNode.flattenedClone()
+        let ground = standingHeight(inRow: playerGridZ)
         flat.eulerAngles = live.eulerAngles
-        flat.position = SCNVector3(0, live.position.y, 0)  // mid-hop height; dropped to the road below
+        flat.position = SCNVector3(0, Float(live.position.y) - ground, 0)  // mid-hop height; dropped to the road below
         // The squash happens in world axes (X along the road, Z across it), not the character's
         // own, so the turned model sits in a holder and the holder is scaled.
         let holder = SCNNode()
-        holder.position = SCNVector3(live.position.x, 0, live.position.z)
+        holder.position = SCNVector3(Float(live.position.x), ground, Float(live.position.z))
         holder.addChildNode(flat)
         tunkiNode.removeFromParentNode()
         tunkiNode = holder
