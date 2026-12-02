@@ -242,6 +242,11 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
             return
         }
         
+        // Hopping forward off the tracks onto the next row counts as crossing the railway.
+        if targetZ == playerGridZ + 1, case .railway = rows[playerGridZ]?.lane {
+            GameCenter.shared.unlock(.allAboard)
+        }
+        
         isHopping = true
         idleTimer = 0
         playerGridX = targetX
@@ -251,6 +256,7 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         if targetZ > maxZReached {
             maxZReached = targetZ
             score = maxZReached
+            GameCenter.shared.reached(rows: score)
         }
         
         // Ensure forward rows exist and prune old rows behind camera
@@ -450,6 +456,7 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         row.coins.removeValue(forKey: playerGridX)
         coins += 1
         UserDefaults.standard.set(coins, forKey: "tunki_coins")
+        GameCenter.shared.collected(totalCoins: coins)
     }
     
     // MARK: - Per-Frame Update Loop
@@ -587,6 +594,7 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
                 }
                 
                 if onLog {
+                    GameCenter.shared.unlock(.logRider)
                     playerWorldX += dir * speed * dt
                     tunkiNode.position.x = playerWorldX
                     if abs(playerWorldX) > Float(LevelGenerator.halfWidth) + 0.4 {
@@ -800,5 +808,11 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
     private func triggerGameOver(_ reason: LossReason) {
         if case .gameOver = gameState { return }
         gameState = .gameOver(reason: reason)
+        GameCenter.shared.submit(score: score)
+        switch reason {
+        case .llamaKick: GameCenter.shared.unlock(.llamaDrama)
+        case .condorSnatch: GameCenter.shared.unlock(.condorSnack)
+        default: break
+        }
     }
 }
