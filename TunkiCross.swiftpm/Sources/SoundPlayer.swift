@@ -2,8 +2,8 @@ import AVFoundation
 import SwiftUI
 
 /// Plays the game's sound effects (Resources/Sounds, from Kenney's CC0 audio packs; the train horn and
-/// pass-by are CC0 recordings from Freesound, sounds 455157 by L83 and 254778 by GreekIrish) and each
-/// level's soundtrack.
+/// pass-by and the jaguar's snarl are CC0 recordings from Freesound, sounds 455157 by L83, 254778 by
+/// GreekIrish and 811790 by eZZin) and each level's soundtrack.
 /// Sounds mix with other audio and play even with the ring/silent switch on silent (the silent
 /// switch muted the whole game); the sound button on the title screen turns them off.
 @MainActor
@@ -16,6 +16,8 @@ final class SoundPlayer: ObservableObject {
         case achievement, click, select
         case trainHorn = "train_horn"
         case trainPass = "train_pass"
+        /// A big cat's snarl (a tigress; no jaguar recordings were to be had) as a jaguar pounces.
+        case jaguar
 
         /// How many recordings there are (sfx_<name>_1 ... _n); one picked at random each time.
         var variants: Int {
