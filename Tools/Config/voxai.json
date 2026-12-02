@@ -47,7 +47,9 @@
   },
   "passenger_man": {},
   "passenger_woman": {
-    "drop": ["Compact passenger seat"]
+    "drop": [
+      "Compact passenger seat"
+    ]
   },
   "pickup_4x4": {
     "parts": {
@@ -92,6 +94,16 @@
       "leftLeg": "left_leg",
       "rightLeg": "right_leg",
       "tail": "tail"
+    }
+  },
+  "jaguar": {
+    "parts": {
+      "head": "head",
+      "tail": "tail",
+      "frontLeftLeg": "front_left_leg",
+      "frontRightLeg": "front_right_leg",
+      "backLeftLeg": "back_left_leg",
+      "backRightLeg": "back_right_leg"
     }
   }
 }
