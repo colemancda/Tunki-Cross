@@ -37,6 +37,8 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
     @Published var gameState: GameState = .ready
     
     private let cameraNode = SCNNode()
+    /// Carries the sun along with the camera so the shadow map only covers what is on screen.
+    private let lightFollowNode = SCNNode()
     private var tunkiNode = SCNNode()
     private var levelGen = LevelGenerator()
     private var rows: [Int: RowRecord] = [:]
@@ -55,6 +57,17 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
     private var condorAttacking: Bool = false
     private let maxIdleSeconds: TimeInterval = 7.0
     
+    // Rows kept alive around the player; rows further ahead are hidden by fog anyway.
+    private let rowsBehind = 5
+    
+    // Camera: fixed isometric offset from the point it looks at; the look point sits ahead of and
+    // left of the player so the Tunki lands centred in the lower part of the screen.
+    private static let cameraOffset = SCNVector3(7.5, 11.5, 8.5)
+    private static let lookAhead = (x: Float(-2.0), z: Float(-2.3))
+    /// Half the screen width in world units, the same on every screen shape (13-tile play area plus a margin).
+    private static let viewHalfWidth: CGFloat = 7.0
+    private let rowsAhead = 16
+    
     override init() {
         super.init()
         setupEnvironment()
@@ -70,12 +83,13 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         // Orthographic Isometric Camera
         let camera = SCNCamera()
         camera.usesOrthographicProjection = true
-        camera.orthographicScale = 7.5
+        camera.projectionDirection = .horizontal
+        camera.orthographicScale = Self.viewHalfWidth
         camera.zNear = 1
         camera.zFar = 60
         cameraNode.camera = camera
-        cameraNode.position = SCNVector3(7.5, 11.5, 8.5)
-        cameraNode.look(at: SCNVector3(0, 0, -2.5))
+        cameraNode.position = Self.cameraPosition(lookingAtX: 0, z: 0)
+        cameraNode.look(at: SCNVector3(Self.lookAhead.x, 0, Self.lookAhead.z))
         scene.rootNode.addChildNode(cameraNode)
         
         // Directional Key Light
@@ -85,10 +99,18 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         sunLight.castsShadow = true
         sunLight.shadowMode = .deferred
         sunLight.shadowSampleCount = 4
+        sunLight.automaticallyAdjustsShadowProjection = false
+        sunLight.orthographicScale = 16
+        sunLight.shadowMapSize = CGSize(width: 2048, height: 2048)
+        sunLight.zNear = 1
+        sunLight.zFar = 60
         let sunNode = SCNNode()
         sunNode.light = sunLight
         sunNode.eulerAngles = SCNVector3(-Float.pi / 3, Float.pi / 5, 0)
-        scene.rootNode.addChildNode(sunNode)
+        lightFollowNode.addChildNode(sunNode)
+        // Back the sun away from the focus point along its own direction.
+        sunNode.simdPosition = -25 * sunNode.simdWorldFront
+        scene.rootNode.addChildNode(lightFollowNode)
         
         // Ambient Fill
         let ambient = SCNLight()
@@ -123,9 +145,10 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         tunkiNode.position = SCNVector3(0, 0, 0)
         scene.rootNode.addChildNode(tunkiNode)
         
-        cameraNode.position = SCNVector3(7.5, 11.5, 8.5)
+        cameraNode.position = Self.cameraPosition(lookingAtX: 0, z: 0)
+        lightFollowNode.position = SCNVector3(Self.lookAhead.x, 0, Self.lookAhead.z)
         
-        for z in -6...22 {
+        for z in -rowsBehind...rowsAhead {
             spawnRow(z: z)
         }
     }
@@ -202,10 +225,10 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         }
         
         // Ensure forward rows exist and prune old rows behind camera
-        for z in (playerGridZ - 6)...(playerGridZ + 22) where rows[z] == nil {
+        for z in (playerGridZ - rowsBehind)...(playerGridZ + rowsAhead) where rows[z] == nil {
             spawnRow(z: z)
         }
-        for z in rows.keys where z < playerGridZ - 8 {
+        for z in rows.keys where z < playerGridZ - rowsBehind - 2 {
             rows[z]?.rootNode.removeFromParentNode()
             rows.removeValue(forKey: z)
         }
@@ -248,7 +271,16 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
     // MARK: - Row Spawning
     
     private func spawnRow(z: Int) {
-        let lane = z < 0 ? LaneType.safeGrass(trees: Set(-6...6), coins: []) : levelGen.generateRow(z: z)
+        let lane: LaneType
+        if z == -1 {
+            // A full tree line stops the player walking back past the start.
+            lane = .safeGrass(trees: Set(-LevelGenerator.halfWidth...LevelGenerator.halfWidth), coins: [])
+        } else if z < -1 {
+            // Rows behind it are only scenery, so a few trees are enough.
+            lane = .safeGrass(trees: Set(stride(from: -6 + (z & 1) * 2, through: 6, by: 4)), coins: [])
+        } else {
+            lane = levelGen.generateRow(z: z)
+        }
         let rowNode = SCNNode()
         rowNode.position = SCNVector3(0, 0, Float(-z))
         let record = RowRecord(z: z, lane: lane, rootNode: rowNode)
@@ -279,13 +311,16 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         stripNode.position = SCNVector3(0, groundY, 0)
         rowNode.addChildNode(stripNode)
         
-        // Side border cliffs
-        for side in [-1, 1] {
-            for offset in 7...11 {
-                let cliff = factory.makeBoulder()
-                cliff.position = SCNVector3(Float(side * offset), 0, 0)
-                rowNode.addChildNode(cliff)
-            }
+        // Side border cliffs: plain stone ledges (rows of boulder meshes cost ~150k triangles per row)
+        // Roads and rivers run the full width so traffic and logs can enter and leave the screen.
+        let hasCliffs: Bool
+        switch lane {
+        case .safeGrass, .incaStone: hasCliffs = true
+        case .dirtRoad, .mountainRiver: hasCliffs = false
+        }
+        for side: Float in [-1, 1] where hasCliffs {
+            let step = ((z &* 7 &+ (side > 0 ? 1 : 0)) % 3 + 3) % 3
+            rowNode.addChildNode(factory.makeCliff(side: side, step: step))
         }
         
         switch lane {
@@ -306,6 +341,10 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
             addCoins(coinXs, to: record)
             
         case .dirtRoad(let dir, _, let spawns):
+            // Dashed line between two road rows so each lane reads on its own.
+            if case .dirtRoad = rows[z - 1]?.lane {
+                rowNode.addChildNode(factory.makeLaneDashes())
+            }
             for spawn in spawns {
                 let vNode = spawn.isCombi ? factory.makeCombi(direction: dir) : factory.makeMototaxi(direction: dir)
                 vNode.position = SCNVector3(spawn.startX, 0, 0)
@@ -352,6 +391,19 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         }
     }
     
+    /// Camera position that frames a player standing at (x, z).
+    private static func cameraPosition(lookingAtX x: Float, z: Float) -> SCNVector3 {
+        SCNVector3(x + lookAhead.x + cameraOffset.x, cameraOffset.y, z + lookAhead.z + cameraOffset.z)
+    }
+    
+    /// Keeps a lane position inside the loop so spacing between vehicles and logs never changes.
+    private static func wrapped(_ x: Float) -> Float {
+        let span = 2 * LevelGenerator.laneHalfSpan
+        var v = (x + LevelGenerator.laneHalfSpan).truncatingRemainder(dividingBy: span)
+        if v < 0 { v += span }
+        return v - LevelGenerator.laneHalfSpan
+    }
+    
     private func stepSimulation(time: TimeInterval) {
         let dt: Float
         if let last = lastUpdateTime {
@@ -366,16 +418,12 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
             switch record.lane {
             case .dirtRoad(let dir, let speed, _):
                 for v in record.vehicles {
-                    v.x += dir * speed * dt
-                    if dir > 0 && v.x > 12.0 { v.x = -12.0 }
-                    if dir < 0 && v.x < -12.0 { v.x = 12.0 }
+                    v.x = Self.wrapped(v.x + dir * speed * dt)
                     v.node.position.x = v.x
                 }
             case .mountainRiver(let dir, let speed, _):
                 for l in record.logs {
-                    l.x += dir * speed * dt
-                    if dir > 0 && l.x > 12.0 { l.x = -12.0 }
-                    if dir < 0 && l.x < -12.0 { l.x = 12.0 }
+                    l.x = Self.wrapped(l.x + dir * speed * dt)
                     l.node.position.x = l.x
                 }
             default:
@@ -387,16 +435,18 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         
         // Idle timer -> Andean Condor swoop
         idleTimer += TimeInterval(dt)
-        if idleTimer >= maxIdleSeconds {
+        if idleTimer >= maxIdleSeconds && !DebugOptions.disablesIdleCondor {
             triggerCondorAttack()
             return
         }
         
         // Smooth camera follow
-        let targetCamZ = Float(-maxZReached) + 8.5
-        let targetCamX = playerWorldX * 0.45 + 7.5
+        let target = Self.cameraPosition(lookingAtX: playerWorldX * 0.45, z: Float(-maxZReached))
+        let targetCamZ = target.z
+        let targetCamX = target.x
         cameraNode.position.z += (targetCamZ - cameraNode.position.z) * min(1.0, dt * 6.0)
         cameraNode.position.x += (targetCamX - cameraNode.position.x) * min(1.0, dt * 5.0)
+        lightFollowNode.position = SCNVector3(cameraNode.position.x - Self.cameraOffset.x, 0, cameraNode.position.z - Self.cameraOffset.z)
         
         // Check current row collisions & river physics
         guard let currentRow = rows[playerGridZ] else { return }
@@ -404,7 +454,8 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         switch currentRow.lane {
         case .dirtRoad:
             for v in currentRow.vehicles {
-                let halfSpan = (v.width * 0.5) + 0.28
+                // Models are 1.8 (mototaxi) and 2.7 (combi) long in 2- and 3-tile slots; 0.25 is the Tunki's half-width.
+                let halfSpan = v.width * 0.45 + 0.25
                 if abs(playerWorldX - v.x) < halfSpan {
                     tunkiNode.scale = SCNVector3(1.35, 0.12, 1.35)
                     triggerGameOver(.trafficHit)
