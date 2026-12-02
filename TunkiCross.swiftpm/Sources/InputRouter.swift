@@ -1,6 +1,8 @@
 import Observation
 import Foundation
+#if canImport(GameController)
 import GameController
+#endif
 
 /// The title-screen and game-over choices a controller button or key can make.
 enum MenuCommand {
@@ -33,6 +35,7 @@ struct ControllerGlyphs: Equatable {
 
     init() {}
 
+    #if canImport(GameController)
     init(_ pad: GCExtendedGamepad) {
         confirm = pad.buttonA.sfSymbolsName ?? confirm
         previousCharacter = pad.leftShoulder.sfSymbolsName ?? previousCharacter
@@ -43,6 +46,7 @@ struct ControllerGlyphs: Equatable {
         gameCenter = pad.buttonY.sfSymbolsName ?? gameCenter
         toggleSound = pad.buttonOptions?.sfSymbolsName ?? toggleSound
     }
+    #endif
 }
 
 /// What the player is holding, for the hints beside the buttons: none on touch, keys with a
@@ -107,6 +111,13 @@ final class InputRouter {
     }
 
     // MARK: - GameController Support
+
+    #if !canImport(GameController)
+    /// Linux has no GameController framework: the keys come through the view's keyboard shortcuts.
+    private func setupGameControllers() {
+        style = .keyboard
+    }
+    #else
 
     private func setupGameControllers() {
         for controller in GCController.controllers() {
@@ -220,6 +231,7 @@ final class InputRouter {
             }
         }
     }
+    #endif
 }
 
 extension ControllerGlyphs {
