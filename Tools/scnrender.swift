@@ -52,8 +52,8 @@ camNode.position = SCNVector3(center.x + dir.x / len * 20, center.y + dir.y / le
 camNode.look(at: center)
 scene.rootNode.addChildNode(camNode)
 
-let sun = SCNLight(); sun.type = .directional; sun.intensity = 1150; sun.castsShadow = true
-sun.shadowMode = .deferred; sun.shadowSampleCount = 4
+// No shadows: they hide the underside and feet of the model being checked.
+let sun = SCNLight(); sun.type = .directional; sun.intensity = 1150; sun.castsShadow = false
 sun.color = NSColor(red: 1.0, green: 0.96, blue: 0.88, alpha: 1)
 let sunNode = SCNNode(); sunNode.light = sun
 sunNode.eulerAngles = SCNVector3(-Float.pi / 3, frontView ? Float.pi + Float.pi / 5 : Float.pi / 5, 0)
