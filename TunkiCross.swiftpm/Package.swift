@@ -12,7 +12,7 @@ let package = Package(
         .iOSApplication(
             name: "TunkiCross",
             targets: ["AppModule"],
-            bundleIdentifier: "com.millertechnology.tunkicross",
+            bundleIdentifier: "com.colemancda.tunkicross",
             teamIdentifier: "",
             displayVersion: "1.0",
             bundleVersion: "1",
