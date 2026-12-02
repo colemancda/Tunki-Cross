@@ -19,6 +19,7 @@ private final class RowRecord {
     let rootNode: SCNNode
     var vehicles: [MovingEntity] = []
     var logs: [MovingEntity] = []
+    var llama: MovingEntity?
     var coins: [Int: SCNNode] = [:]
     
     init(z: Int, lane: LaneType, rootNode: SCNNode) {
@@ -217,7 +218,7 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         // Check static obstacles (trees / boulders)
         if let targetRow = rows[targetZ] {
             switch targetRow.lane {
-            case .safeGrass(let trees, _):
+            case .safeGrass(let trees, _, _):
                 if trees.contains(targetX) { return }
             case .incaStone(let boulders, _):
                 if boulders.contains(targetX) { return }
@@ -334,7 +335,8 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         // Roads and rivers run the full width so traffic and logs can enter and leave the screen.
         let hasCliffs: Bool
         switch lane {
-        case .safeGrass, .incaStone: hasCliffs = true
+        case .safeGrass(_, _, let walk): hasCliffs = walk == nil  // llamas walk off the edges too
+        case .incaStone: hasCliffs = true
         case .dirtRoad, .mountainRiver: hasCliffs = false
         }
         for side: Float in [-1, 1] where hasCliffs {
@@ -343,19 +345,33 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         }
         
         switch lane {
-        case .safeGrass(let trees, let coinXs):
+        case .safeGrass(let trees, let coinXs, let walk):
             for tx in trees {
                 let tree = factory.makeTree()
                 tree.position = SCNVector3(Float(tx), 0, 0)
                 rowNode.addChildNode(tree)
             }
             addCoins(coinXs, to: record)
+            if let walk {
+                let llama = SCNNode()
+                let body = factory.makeLlama()
+                llama.addChildNode(body)
+                llama.position = SCNVector3(walk.startX, 0, 0)
+                llama.eulerAngles.y = walk.direction > 0 ? -.pi / 2 : .pi / 2
+                // A short bob reads as walking.
+                let bob = SCNAction.sequence([.moveBy(x: 0, y: 0.06, z: 0, duration: 0.18), .moveBy(x: 0, y: -0.06, z: 0, duration: 0.18)])
+                body.runAction(.repeatForever(bob))
+                rowNode.addChildNode(llama)
+                record.llama = MovingEntity(node: llama, x: walk.startX, width: 0.9)
+            }
             
         case .incaStone(let boulders, let coinXs):
             for bx in boulders {
-                let boulder = factory.makeBoulder()
-                boulder.position = SCNVector3(Float(bx), 0, 0)
-                rowNode.addChildNode(boulder)
+                // Runs of two or more blocked tiles become Inca wall; a lone blocked tile stays a boulder.
+                let inRun = boulders.contains(bx - 1) || boulders.contains(bx + 1)
+                let obstacle = inRun ? factory.makeIncaWall() : factory.makeBoulder()
+                obstacle.position = SCNVector3(Float(bx), 0, 0)
+                rowNode.addChildNode(obstacle)
             }
             addCoins(coinXs, to: record)
             
@@ -445,6 +461,11 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
                     l.x = Self.wrapped(l.x + dir * speed * dt)
                     l.node.position.x = l.x
                 }
+            case .safeGrass(_, _, let walk?):
+                if let llama = record.llama {
+                    llama.x = Self.wrapped(llama.x + walk.direction * walk.speed * dt)
+                    llama.node.position.x = llama.x
+                }
             default:
                 break
             }
@@ -480,6 +501,16 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
                     triggerGameOver(.trafficHit)
                     return
                 }
+            }
+            
+        case .safeGrass:
+            if let llama = currentRow.llama, abs(playerWorldX - llama.x) < llama.width * 0.5 + 0.25 {
+                tunkiNode.runAction(.sequence([
+                    .moveBy(x: CGFloat(llama.x < playerWorldX ? 0.6 : -0.6), y: 0.5, z: 0, duration: 0.15),
+                    .moveBy(x: 0, y: -0.5, z: 0, duration: 0.2)
+                ]))
+                triggerGameOver(.llamaKick)
+                return
             }
             
         case .mountainRiver(let dir, let speed, _):
