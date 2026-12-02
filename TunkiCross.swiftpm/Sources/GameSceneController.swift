@@ -57,15 +57,26 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
     private var playerGridZ: Int = 0
     private var playerWorldX: Float = 0.0
     private var maxZReached: Int = 0
-    private var isHopping: Bool = false
     private var queuedHop: HopDirection?
     /// The log the player stands on and which of its tiles (0 at the log's left end).
     private var ride: (log: MovingEntity, tile: Int)?
     /// Length of one hop, in seconds.
     private let hopDuration: TimeInterval = 0.13
-    /// While hopping onto a log: where the hop started and how far into it we are, so the player's x
-    /// can follow the moving log and land exactly on its tile.
-    private var hopOntoLog: (fromX: Float, elapsed: Float)?
+    /// How high a hop lifts the player at its middle.
+    private let hopHeight: Float = 0.52
+    /// The hop under way: where it started and how far into it we are. stepSimulation moves the
+    /// player along it every frame, toward the landing tile's live position, and sets the player
+    /// exactly on that tile when it ends.
+    private var hop: (from: SIMD3<Float>, elapsed: Float)?
+    private var isHopping: Bool { hop != nil }
+
+    /// A tile a hop can land on. Every row is a grid of one-unit tiles: ground rows have fixed
+    /// columns (in a river, a column is open water), and each log carries its own tiles, one per
+    /// unit of length, that move with it.
+    private enum Tile {
+        case column(Int)
+        case log(MovingEntity, index: Int)
+    }
     
     // Timing & Condor Idle Penalty
     private var lastUpdateTime: TimeInterval?
@@ -155,10 +166,9 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         playerWorldX = 0
         maxZReached = 0
         score = 0
-        isHopping = false
+        hop = nil
         queuedHop = nil
         ride = nil
-        hopOntoLog = nil
         idleTimer = 0
         condorAttacking = false
         lastUpdateTime = nil
@@ -231,42 +241,17 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
             yaw = -.pi / 2
         }
         
-        // Where the hop lands. Logs have one tile per unit of length, spaced like the ground grid:
-        // a hop onto a log lands on its nearest tile, a hop along a log moves one tile, and a hop
-        // onto ground snaps back to the grid.
-        var landing: (x: Float, ride: (log: MovingEntity, tile: Int)?)
-        if targetZ == playerGridZ, let current = ride {
-            let tile = current.tile + step
-            if (0..<Self.tileCount(of: current.log)).contains(tile) {
-                landing = (Self.tileX(tile, of: current.log, after: hopDuration, in: rows[playerGridZ]?.lane), (current.log, tile))
-            } else {
-                landing = (playerWorldX + Float(step), nil) // off the end of the log, into the water
-            }
-        } else {
-            // Leaving a log keeps the player's current x; from the ground it is the grid column.
-            let fromX = (ride != nil ? playerWorldX : Float(playerGridX)) + Float(step)
-            if let targetRow = rows[targetZ], case .mountainRiver = targetRow.lane {
-                if let hit = Self.nearestTile(to: fromX, in: targetRow, after: hopDuration) {
-                    landing = (hit.x, (hit.log, hit.tile))
-                } else {
-                    landing = (fromX.rounded(), nil) // no log there: into the water
-                }
-            } else {
-                landing = (fromX.rounded(), nil)
-            }
-        }
-        let targetX = Int(landing.x.rounded())
-        
-        // Invisible barrier: a hop that would leave the playable width is refused.
-        guard landing.ride != nil || abs(targetX) <= LevelGenerator.halfWidth else { return }
-        
-        // Check static obstacles (trees / boulders)
-        if let targetRow = rows[targetZ] {
-            switch targetRow.lane {
-            case .safeGrass(let trees, _, _):
-                if trees.contains(targetX) { return }
-            case .incaStone(let boulders, _):
-                if boulders.contains(targetX) { return }
+        // Where the hop lands: the nearest tile of the surface it reaches (see landingTile).
+        let tile = landingTile(row: targetZ, step: step)
+        if case .column(let column) = tile {
+            // Invisible barrier: a hop that would leave the playable width is refused.
+            guard abs(column) <= LevelGenerator.halfWidth else { return }
+            // Trees and boulders fill their tiles.
+            switch rows[targetZ]?.lane {
+            case .safeGrass(let trees, _, _)?:
+                if trees.contains(column) { return }
+            case .incaStone(let boulders, _)?:
+                if boulders.contains(column) { return }
             default:
                 break
             }
@@ -283,12 +268,19 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
             GameCenter.shared.unlock(.allAboard)
         }
         
-        isHopping = true
         idleTimer = 0
-        playerGridX = targetX
         playerGridZ = targetZ
-        playerWorldX = landing.x
-        ride = landing.ride
+        switch tile {
+        case .column(let column):
+            playerGridX = column
+            playerWorldX = Float(column)
+            ride = nil
+        case .log(let log, let index):
+            let x = Self.tileX(index, of: log, after: hopDuration, in: rows[targetZ]?.lane)
+            playerGridX = Int(x.rounded())
+            playerWorldX = x
+            ride = (log, index)
+        }
         
         if targetZ > maxZReached {
             maxZReached = targetZ
@@ -305,41 +297,67 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
             rows.removeValue(forKey: z)
         }
         
-        // Animate Tunki hop arc + wing flap
-        let duration = hopDuration
+        // The arc itself is moved by stepSimulation (advanceHop); the parts flap and tuck here.
         tunkiNode.eulerAngles.y = yaw
-        
-        PartAnimator.hop(tunkiNode, duration: duration)
-
-        // Onto a log, only z is animated here; stepSimulation moves x along with the log.
-        hopOntoLog = landing.ride == nil ? nil : (tunkiNode.position.x, 0)
-        let moveXZ = landing.ride == nil
-            ? SCNAction.move(to: SCNVector3(landing.x, 0, Float(-targetZ)), duration: duration)
-            : SCNAction.move(by: SCNVector3(0, 0, Float(-targetZ) - tunkiNode.position.z), duration: duration)
-        let jumpUp = SCNAction.moveBy(x: 0, y: 0.52, z: 0, duration: duration * 0.5)
-        jumpUp.timingMode = .easeOut
-        let jumpDown = SCNAction.moveBy(x: 0, y: -0.52, z: 0, duration: duration * 0.5)
-        jumpDown.timingMode = .easeIn
-        let arc = SCNAction.sequence([jumpUp, jumpDown])
-        
-        tunkiNode.runAction(.group([moveXZ, arc])) { [weak self] in
-            Task { @MainActor in
-                guard let self else { return }
-                self.isHopping = false
-                self.hopOntoLog = nil
-                if self.ride != nil {
-                    SoundPlayer.shared.play(.log)
-                } else if case .mountainRiver? = self.rows[self.playerGridZ]?.lane {
-                    // Into the water: the splash plays instead.
-                } else {
-                    SoundPlayer.shared.play(.hop)
-                }
-                self.collectCoinIfPresent()
-                if let next = self.queuedHop {
-                    self.queuedHop = nil
-                    self.executeHop(next)
-                }
-            }
+        PartAnimator.hop(tunkiNode, duration: hopDuration)
+        let start = tunkiNode.position
+        hop = (SIMD3(Float(start.x), Float(start.y), Float(start.z)), 0)
+    }
+    
+    /// Where a hop `step` columns across into row `z` lands. Along the log the player stands on, it
+    /// moves one tile; anywhere else it lands on the nearest log tile within reach in a river row,
+    /// or else on the nearest column of the ground grid (open water in a river).
+    private func landingTile(row z: Int, step: Int) -> Tile {
+        if z == playerGridZ, let ride, (0..<Self.tileCount(of: ride.log)).contains(ride.tile + step) {
+            return .log(ride.log, index: ride.tile + step)
+        }
+        // From a log the hop starts at the player's current x; from the ground, at the grid column.
+        let x = (ride != nil ? playerWorldX : Float(playerGridX)) + Float(step)
+        if let row = rows[z], case .mountainRiver = row.lane,
+           let hit = Self.nearestTile(to: x, in: row, after: hopDuration, excluding: z == playerGridZ ? ride?.log : nil) {
+            return .log(hit.log, index: hit.tile)
+        }
+        return .column(Int(x.rounded()))
+    }
+    
+    /// Where the player stands between hops: the center of its tile, at ground level.
+    private var restingPosition: SIMD3<Float> {
+        let x = ride.map { Self.tileX($0.tile, of: $0.log, after: 0, in: nil) } ?? Float(playerGridX)
+        return SIMD3(x, 0, Float(-playerGridZ))
+    }
+    
+    /// Moves the player `dt` seconds further through the hop: straight toward the landing tile
+    /// (following it if it is on a moving log) in a parabola, ending exactly on the tile.
+    private func advanceHop(by dt: Float) {
+        guard let current = hop else { return }
+        let elapsed = current.elapsed + dt
+        let t = min(1, elapsed / Float(hopDuration))
+        let end = restingPosition
+        var position = current.from + (end - current.from) * t
+        position.y = 4 * hopHeight * t * (1 - t)
+        if t >= 1 {
+            hop = nil
+            position = end
+        } else {
+            hop = (current.from, elapsed)
+        }
+        tunkiNode.position = SCNVector3(position.x, position.y, position.z)
+        if ride != nil { playerWorldX = position.x }
+        if hop == nil { landed() }
+    }
+    
+    private func landed() {
+        if ride != nil {
+            SoundPlayer.shared.play(.log)
+        } else if case .mountainRiver? = rows[playerGridZ]?.lane {
+            // Into the water: the splash plays instead.
+        } else {
+            SoundPlayer.shared.play(.hop)
+        }
+        collectCoinIfPresent()
+        if let next = queuedHop {
+            queuedHop = nil
+            executeHop(next)
         }
     }
     
@@ -575,9 +593,10 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
     }
     
     /// The log tile in `row` closest to `x` once a hop lands, if one is within half a tile (plus a little give).
-    private static func nearestTile(to x: Float, in row: RowRecord, after seconds: TimeInterval) -> (log: MovingEntity, tile: Int, x: Float)? {
+    /// `excluded` is the log the player is hopping off the end of, so the hop cannot land back on it.
+    private static func nearestTile(to x: Float, in row: RowRecord, after seconds: TimeInterval, excluding excluded: MovingEntity? = nil) -> (log: MovingEntity, tile: Int, x: Float)? {
         var best: (log: MovingEntity, tile: Int, x: Float)?
-        for log in row.logs {
+        for log in row.logs where log !== excluded {
             for tile in 0..<tileCount(of: log) {
                 let tx = tileX(tile, of: log, after: seconds, in: row.lane)
                 if abs(tx - x) <= 0.65, abs(tx - x) < abs((best?.x ?? .infinity) - x) {
@@ -617,13 +636,6 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
                     l.x = Self.wrapped(l.x + dir * speed * dt)
                     l.node.position.x = l.x
                 }
-                if isHopping, record.z == playerGridZ, let ride, let hop = hopOntoLog {
-                    let elapsed = hop.elapsed + dt
-                    hopOntoLog = (hop.fromX, elapsed)
-                    let t = min(1, elapsed / Float(hopDuration))
-                    playerWorldX = hop.fromX + (Self.tileX(ride.tile, of: ride.log, after: 0, in: nil) - hop.fromX) * t
-                    tunkiNode.position.x = playerWorldX
-                }
             case .railway(let schedule):
                 record.clock += dt
                 updateRailway(record, schedule)
@@ -638,6 +650,8 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         }
         
         guard gameState == .playing, !condorAttacking else { return }
+        
+        advanceHop(by: dt)
         
         // Idle timer -> Andean Condor swoop
         idleTimer += TimeInterval(dt)
@@ -682,8 +696,9 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
                 if let ride {
                     // Carried along, fixed to the log's tile.
                     GameCenter.shared.unlock(.logRider)
-                    playerWorldX = Self.tileX(ride.tile, of: ride.log, after: 0, in: nil)
-                    tunkiNode.position.x = playerWorldX
+                    let rest = restingPosition
+                    playerWorldX = rest.x
+                    tunkiNode.position = SCNVector3(rest.x, rest.y, rest.z)
                     if abs(playerWorldX) > Float(LevelGenerator.halfWidth) + 0.4 {
                         triggerGameOver(.driftedOffScreen)
                     }
@@ -897,6 +912,8 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
     private func triggerGameOver(_ reason: LossReason) {
         if case .gameOver = gameState { return }
         gameState = .gameOver(reason: reason)
+        hop = nil
+        queuedHop = nil
         switch reason {
         case .trafficHit, .trainHit: SoundPlayer.shared.play(.hit)
         case .llamaKick: SoundPlayer.shared.play(.kick)
