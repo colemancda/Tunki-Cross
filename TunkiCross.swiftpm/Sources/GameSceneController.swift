@@ -766,6 +766,8 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         guard gameState == .playing, !condorAttacking else { return }
         
         advanceHop(by: dt)
+        // A hit held for the landing may just have ended the run.
+        guard gameState == .playing else { return }
         
         // The camera creeps forward, and never frames a row behind the player's best.
         if !DebugOptions.disablesIdleCondor {
@@ -851,6 +853,7 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
     /// Ends the run with `effect` (the knock-down and game over) now, or once the hop under way
     /// lands, so a hop the player started always finishes.
     private func hit(_ effect: @escaping () -> Void) {
+        guard gameState == .playing else { return }
         if isHopping {
             pendingHit = effect
             queuedHop = nil
@@ -916,7 +919,9 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
     /// stop moving) and presses it into the road, with the sides spreading out and the body smeared
     /// a little the way the vehicle was going. `direction` is the vehicle's travel along X, ±1.
     private func flattenPlayer(alongX direction: Float) {
-        let live = tunkiNode.presentation
+        // The model values: the player is placed by hand each frame, and its presentation node
+        // lags a frame behind the landing.
+        let live = tunkiNode
         let flat = tunkiNode.flattenedClone()
         let ground = standingHeight(inRow: playerGridZ)
         flat.eulerAngles = live.eulerAngles
@@ -958,15 +963,15 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
     /// the side it falls to, slides a little with the push and bounces once as it lands.
     /// `side` is the way it falls along X, ±1.
     private func knockOver(toward side: Float) {
-        let live = tunkiNode.presentation
+        // The model position, as in flattenPlayer.
+        let live = tunkiNode.position
         let halfWidth: Float = 0.28
         tunkiNode.removeAllActions()
         tunkiNode.removeFromParentNode()
-        tunkiNode.eulerAngles = live.eulerAngles
-        tunkiNode.position = SCNVector3(-side * halfWidth, live.position.y, 0)
+        tunkiNode.position = SCNVector3(-side * halfWidth, live.y, 0)
         // The turn happens in world axes, so the turned character sits in a holder at the pivot.
         let holder = SCNNode()
-        holder.position = SCNVector3(live.position.x + side * halfWidth, 0, live.position.z)
+        holder.position = SCNVector3(live.x + side * halfWidth, 0, live.z)
         holder.addChildNode(tunkiNode)
         scene.rootNode.addChildNode(holder)
         let character = tunkiNode
