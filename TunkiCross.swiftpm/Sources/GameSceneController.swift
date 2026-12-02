@@ -166,6 +166,7 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         scene.rootNode.childNode(withName: "activeCondor", recursively: false)?.removeFromParentNode()
         
         levelGen.reset()
+        SoundPlayer.shared.playMusic(level.music)
         levelGen.level = level
         let sky = Self.color(level.palette.sky)
         scene.background.contents = sky
