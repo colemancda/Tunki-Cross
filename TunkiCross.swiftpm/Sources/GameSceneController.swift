@@ -484,12 +484,12 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         guard let currentRow = rows[playerGridZ] else { return }
         
         switch currentRow.lane {
-        case .dirtRoad:
+        case .dirtRoad(let dir, _, _):
             for v in currentRow.vehicles {
                 // Models are 1.8 (mototaxi) and 2.7 (combi) long in 2- and 3-tile slots; 0.25 is the Tunki's half-width.
                 let halfSpan = v.width * 0.45 + 0.25
                 if abs(playerWorldX - v.x) < halfSpan {
-                    tunkiNode.scale = SCNVector3(1.35, 0.12, 1.35)
+                    flattenPlayer(alongX: dir)
                     triggerGameOver(.trafficHit)
                     return
                 }
@@ -580,6 +580,47 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
                 }
             }
         }
+    }
+    
+    /// Run over: swaps the player for a flattened copy of itself (one merged mesh, so wings and legs
+    /// stop moving) and presses it into the road, with the sides spreading out and the body smeared
+    /// a little the way the vehicle was going. `direction` is the vehicle's travel along X, ±1.
+    private func flattenPlayer(alongX direction: Float) {
+        let live = tunkiNode.presentation
+        let flat = tunkiNode.flattenedClone()
+        flat.eulerAngles = live.eulerAngles
+        flat.position = SCNVector3(0, live.position.y, 0)  // mid-hop height; dropped to the road below
+        // The squash happens in world axes (X along the road, Z across it), not the character's
+        // own, so the turned model sits in a holder and the holder is scaled.
+        let holder = SCNNode()
+        holder.position = SCNVector3(live.position.x, 0, live.position.z)
+        holder.addChildNode(flat)
+        tunkiNode.removeFromParentNode()
+        tunkiNode = holder
+        scene.rootNode.addChildNode(holder)
+        
+        func press(to height: CGFloat, spread: CGFloat, smear: CGFloat, over duration: TimeInterval) -> SCNAction {
+            let start = holder.scale
+            let end = SCNVector3(Float(spread + smear), Float(height), Float(spread))
+            let action = SCNAction.customAction(duration: duration) { node, elapsed in
+                let t = Float(elapsed / CGFloat(duration))
+                node.scale = SCNVector3(start.x + (end.x - start.x) * t, start.y + (end.y - start.y) * t, start.z + (end.z - start.z) * t)
+            }
+            return action
+        }
+        let crush = press(to: 0.06, spread: 1.45, smear: 0.35, over: 0.09)
+        crush.timingMode = .easeIn
+        let rebound = press(to: 0.16, spread: 1.3, smear: 0.25, over: 0.08)
+        rebound.timingMode = .easeOut
+        let settle = press(to: 0.1, spread: 1.38, smear: 0.3, over: 0.12)
+        settle.timingMode = .easeInEaseOut
+        let drop = SCNAction.move(to: SCNVector3(0, 0, 0), duration: 0.09)
+        drop.timingMode = .easeIn
+        flat.runAction(drop)
+        holder.runAction(.group([
+            .sequence([crush, rebound, settle]),
+            .moveBy(x: CGFloat(direction) * 0.18, y: 0, z: 0, duration: 0.09),
+        ]))
     }
     
     private func triggerGameOver(_ reason: LossReason) {
