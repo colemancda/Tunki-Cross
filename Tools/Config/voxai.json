@@ -58,6 +58,7 @@
       "backRightLeg": "back_right_leg"
     }
   },
+  "train": {},
   "tunki_female": {
     "parts": {
       "leftWing": "left_wing",
