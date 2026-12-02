@@ -48,6 +48,15 @@
   "passenger_woman": {
     "drop": ["Compact passenger seat"]
   },
+  "pickup_4x4": {
+    "parts": {
+      "frontLeftWheel": "front_left_wheel",
+      "frontRightWheel": "front_right_wheel",
+      "rearLeftWheel": "rear_left_wheel",
+      "rearRightWheel": "rear_right_wheel"
+    }
+  },
+  "reed_boat": {},
   "spectacled_bear": {
     "parts": {
       "head": "head",
@@ -55,6 +64,14 @@
       "frontRightLeg": "front_right_leg",
       "backLeftLeg": "back_left_leg",
       "backRightLeg": "back_right_leg"
+    }
+  },
+  "station_wagon": {
+    "parts": {
+      "frontLeftWheel": "front_left_wheel",
+      "frontRightWheel": "front_right_wheel",
+      "rearLeftWheel": "rear_left_wheel",
+      "rearRightWheel": "rear_right_wheel"
     }
   },
   "train": {},
