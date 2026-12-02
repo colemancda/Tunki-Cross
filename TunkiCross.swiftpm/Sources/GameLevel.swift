@@ -66,20 +66,50 @@ enum GameLevel: String, CaseIterable, Identifiable {
 
     /// The animals that cross the open rows.
     enum Walker {
-        case llama, jaguar, seaLion
+        case llama, jaguar, wildBoar, seaLion, horse
 
         /// Walking speeds in tiles a second, before the run's difficulty adds to them. Sea lions
-        /// lumber along slower than llamas.
-        var speeds: ClosedRange<Float> { self == .seaLion ? 0.7...1.1 : 1.3...2.0 }
+        /// lumber along slower than llamas; Paso horses step out faster.
+        var speeds: ClosedRange<Float> {
+            switch self {
+            case .seaLion: return 0.7...1.1
+            case .horse: return 1.6...2.3
+            case .llama, .jaguar, .wildBoar: return 1.3...2.0
+            }
+        }
+
+        /// Tiles a second added to the speed by the end of the difficulty ramp.
+        var speedUp: Float { self == .seaLion ? 0.6 : 1.2 }
+
+        /// How much of the row the animal blocks, in tiles.
+        var reach: Float {
+            switch self {
+            case .llama: return 0.9
+            case .jaguar: return 1.4
+            case .wildBoar: return 1.1
+            case .seaLion: return 1.2
+            case .horse: return 1.7
+            }
+        }
+
+        var lossReason: LossReason {
+            switch self {
+            case .llama: return .llamaKick
+            case .jaguar: return .jaguarPounce
+            case .wildBoar: return .boarCharge
+            case .seaLion: return .seaLionBump
+            case .horse: return .horseKick
+            }
+        }
     }
 
-    /// The animal that crosses the open rows: a jaguar in the Amazon, a sea lion on the desert coast,
-    /// and a llama in the highlands.
-    var walker: Walker {
+    /// The animals that cross the open rows, one picked at random for each: jaguars and wild boars
+    /// in the Amazon, sea lions and Paso horses on the desert coast, and llamas in the highlands.
+    var walkers: [Walker] {
         switch self {
-        case .amazon: return .jaguar
-        case .coastalDesert: return .seaLion
-        case .andes, .titicaca, .cusco: return .llama
+        case .amazon: return [.jaguar, .wildBoar]
+        case .coastalDesert: return [.seaLion, .horse]
+        case .andes, .titicaca, .cusco: return [.llama]
         }
     }
 
