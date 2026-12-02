@@ -1,0 +1,70 @@
+{
+  "boulder": {},
+  "capybara": {
+    "parts": {
+      "head": "Head",
+      "frontLeftLeg": "Front Left Leg",
+      "frontRightLeg": "Front Right Leg",
+      "backLeftLeg": "Hind Left Leg",
+      "backRightLeg": "Hind Right Leg"
+    }
+  },
+  "combi_bus": {
+    "parts": {
+      "frontLeftWheel": "Wheel left front",
+      "frontRightWheel": "Wheel right front",
+      "rearLeftWheel": "Wheel left rear",
+      "rearRightWheel": "Wheel right rear"
+    }
+  },
+  "condor": {
+    "parts": {
+      "leftWing": "Left wing",
+      "rightWing": "Right wing",
+      "head": "Bare red head",
+      "tail": "fanned tail"
+    }
+  },
+  "inca_wall": {},
+  "llama": {
+    "parts": {
+      "head": "Neck and head",
+      "tail": "fluffy tail",
+      "frontLeftLeg": "Left foreleg",
+      "frontRightLeg": "Right foreleg",
+      "backLeftLeg": "Left hind leg",
+      "backRightLeg": "Right hind leg"
+    }
+  },
+  "log_2": {},
+  "log_3": {},
+  "mototaxi_blue": {
+    "parts": {
+      "frontWheel": "Front Wheel",
+      "rearLeftWheel": "Left Rear Wheel",
+      "rearRightWheel": "Right Rear Wheel"
+    }
+  },
+  "passenger_man": {},
+  "passenger_woman": {
+    "drop": ["Compact passenger seat"]
+  },
+  "spectacled_bear": {
+    "parts": {
+      "head": "head",
+      "frontLeftLeg": "front_left_leg",
+      "frontRightLeg": "front_right_leg",
+      "backLeftLeg": "back_left_leg",
+      "backRightLeg": "back_right_leg"
+    }
+  },
+  "tunki_female": {
+    "parts": {
+      "leftWing": "left_wing",
+      "rightWing": "right_wing",
+      "leftLeg": "left_leg",
+      "rightLeg": "right_leg",
+      "tail": "tail fan"
+    }
+  }
+}
