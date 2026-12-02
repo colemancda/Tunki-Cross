@@ -36,7 +36,8 @@ enum GameLevel: String, CaseIterable, Identifiable {
         var mergesNeighbours: Bool { self == .cloudForestTree || self == .jungleTree }
     }
 
-    /// The vehicles on the level's roads and how often each comes up: no combis in the Andes, in the
+    /// The vehicles on the level's roads and how often each comes up: in the Andes no combis and fewer
+    /// mototaxis than cars, in the
     /// jungle no combis and three mototaxis for every other vehicle, and in Cusco only one vehicle in
     /// ten is a mototaxi.
     var vehicleShares: [(kind: VehicleKind, share: Int)] {
@@ -46,10 +47,15 @@ enum GameLevel: String, CaseIterable, Identifiable {
             let others = usual.filter { $0.kind != .combi && $0.kind != .mototaxi }
             return [(kind: .mototaxi, share: 3 * others.reduce(0) { $0 + $1.share })] + others
         case .cusco: return usual.map { $0.kind == .mototaxi ? (kind: .mototaxi, share: 7) : $0 }
-        case .andes: return usual.filter { $0.kind != .combi }
+        case .andes:
+            return usual.filter { $0.kind != .combi }.map { $0.kind == .mototaxi ? (kind: .mototaxi, share: 15) : $0 }
         case .coastalDesert, .titicaca: return usual
         }
     }
+
+    /// Whether an animal walks across the open grass rows: a jaguar in the Amazon, a llama in the
+    /// highlands, and none in the desert.
+    var hasWalkingAnimals: Bool { self != .coastalDesert }
 
     /// Whether station wagons may come in taxi yellow; in the jungle they are all white.
     var taxiWagons: Bool { self != .amazon }
