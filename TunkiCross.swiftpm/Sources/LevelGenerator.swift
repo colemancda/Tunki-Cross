@@ -14,8 +14,13 @@ struct LevelGenerator {
     
     mutating func generateRow(z: Int) -> LaneType {
         if DebugOptions.featureTest && (4...8).contains(z) {
-            if z == 8 { return makeRailway(difficulty: 0) }
-            return z <= 5 ? makePasture(difficulty: 0) : makeIncaStone(z: z)
+            switch z {
+            case 4: return makePasture(difficulty: 0)
+            case 5: return makeMountainRiver(difficulty: 0)
+            case 6: return makeIncaStone(z: z)
+            case 7: return makeDirtRoad(difficulty: 1)
+            default: return makeRailway(difficulty: 0)
+            }
         }
         
         // Starting safe zone
