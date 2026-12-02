@@ -86,6 +86,7 @@ final class VoxelAssetFactory {
         "condor": ModelFit(axis: .x, size: 2.4),
         "cloud_tree": ModelFit(axis: .footprint, size: 0.95),
         "boulder": ModelFit(axis: .footprint, size: 0.86),
+        "inti_coin": ModelFit(axis: .y, size: 0.5, yaw: 0, topAt: 0.62),
         "llama": ModelFit(axis: .footprint, size: 0.9),
         "log_2": ModelFit(axis: .x, size: 1.88, depth: 0.76, topAt: 0.08),
         "log_3": ModelFit(axis: .x, size: 2.88, depth: 0.76, topAt: 0.08),
