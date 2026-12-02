@@ -13,7 +13,7 @@ if [[ $MODE == voxel ]]; then
   $BLENDER -b --factory-startup --python $R/Tools/voxelize.py -- $SRC $OUT $R/Tools/Config/voxel/$N.json $P/$N.png $P/$N.json
 else
   $BLENDER -b --factory-startup --python $R/Tools/facebake.py -- $SRC $OUT $R/Tools/Config/flat/$N.json $P/$N.json
-fi 2>&1 | grep -E "REPORT|KMEANS|Error|Traceback|File \"" | cut -c1-600
+fi 2>&1 | grep -E "REPORT|KMEANS|COLOR|Error|Traceback|File \"" | cut -c1-600
 echo "usdz bytes: $(stat -f%z $OUT)"
 [[ -x $R/.build/scnrender ]] || swiftc -O $R/Tools/scnrender.swift -o $R/.build/scnrender
 for v in rest pose front; do $R/.build/scnrender $OUT $P/${N}_$v.png $v >/dev/null; done
