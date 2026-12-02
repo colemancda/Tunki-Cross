@@ -738,14 +738,39 @@ final class VoxelAssetFactory {
     private static let stoneWallVariants = 6
 
     /// One tile of mossy Inca stone wall (the inca_wall model). Its ends are cut flat, so neighbouring
-    /// tiles join into one wall. Without the model, a wall is built from blocks instead.
-    func makeIncaWall() -> SCNNode {
-        node(named: "inca_wall") {
+    /// tiles join into one wall. Without the model, a wall is built from blocks instead. With
+    /// `sandstone` the wall is tinted the sandy tan of the desert boulders.
+    func makeIncaWall(sandstone: Bool = false) -> SCNNode {
+        let wall = node(named: "inca_wall") {
             let key = "stone_wall#\(Int.random(in: 0..<Self.stoneWallVariants))"
             if let cached = templateCache[key] { return cached.clone() }
             let wall = Self.buildStoneWall(material: { [unowned self] hex in material(hex: hex, roughness: 0.95) })
             templateCache[key] = wall
             return wall.clone()
+        }
+        guard sandstone else { return wall }
+        if let cached = templateCache["inca_wall#sandstone"] { return cached.clone() }
+        Self.tintSandstone(wall)
+        templateCache["inca_wall#sandstone"] = wall
+        return wall.clone()
+    }
+
+    /// Turns every surface under `root` into shades of sandstone by its brightness, so grey stone and
+    /// green moss alike come out tan. Works on copies, so the untinted template keeps its look.
+    private static func tintSandstone(_ root: SCNNode) {
+        // Linear color of a mid stone; the wall texture's median brightness maps to about 0xC89A64.
+        let modifier = """
+        float l = dot(_surface.diffuse.rgb, float3(0.2126, 0.7152, 0.0722));
+        _surface.diffuse.rgb = l * float3(3.1, 1.75, 0.72);
+        """
+        root.enumerateHierarchy { node, _ in
+            guard let geometry = node.geometry, let copy = geometry.copy() as? SCNGeometry else { return }
+            copy.materials = geometry.materials.map { original in
+                guard let tinted = original.copy() as? SCNMaterial else { return original }
+                tinted.shaderModifiers = [.surface: modifier]
+                return tinted
+            }
+            node.geometry = copy
         }
     }
 
