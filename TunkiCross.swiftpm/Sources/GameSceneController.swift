@@ -509,7 +509,7 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
             for bx in boulders {
                 // Runs of two or more blocked tiles become Inca wall; a lone blocked tile stays a boulder.
                 let inRun = boulders.contains(bx - 1) || boulders.contains(bx + 1)
-                let obstacle = inRun ? factory.makeIncaWall() : factory.makeBoulder(sandstone: level == .coastalDesert)
+                let obstacle = inRun ? factory.makeIncaWall(sandstone: level == .coastalDesert) : factory.makeBoulder(sandstone: level == .coastalDesert)
                 obstacle.position = SCNVector3(Float(bx), 0, 0)
                 rowNode.addChildNode(obstacle)
             }
