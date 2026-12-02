@@ -25,6 +25,8 @@ private final class RowRecord {
     var train: MovingEntity?
     var signalLamps: [SCNNode] = []
     var clock: Float = 0
+    /// Whether the crossing bell has rung for the train now on its way.
+    var bellRung = false
     
     init(z: Int, lane: LaneType, rootNode: SCNNode) {
         self.z = z
@@ -325,6 +327,13 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
                 guard let self else { return }
                 self.isHopping = false
                 self.hopOntoLog = nil
+                if self.ride != nil {
+                    SoundPlayer.shared.play(.log)
+                } else if case .mountainRiver? = self.rows[self.playerGridZ]?.lane {
+                    // Into the water: the splash plays instead.
+                } else {
+                    SoundPlayer.shared.play(.hop)
+                }
                 self.collectCoinIfPresent()
                 if let next = self.queuedHop {
                     self.queuedHop = nil
@@ -495,6 +504,7 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         coinNode.removeFromParentNode()
         row.coins.removeValue(forKey: playerGridX)
         coins += 1
+        SoundPlayer.shared.play(.coin)
         UserDefaults.standard.set(coins, forKey: "tunki_coins")
         GameCenter.shared.collected(totalCoins: coins)
     }
@@ -529,6 +539,15 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
             train.node.position.x = train.x
         }
         train.node.isHidden = !crossing
+        // The crossing bell rings once as the signals start, if the player is close enough to hear it.
+        if running < 0 {
+            if !record.bellRung, gameState == .playing, abs(record.z - playerGridZ) <= 3 {
+                SoundPlayer.shared.play(.bell)
+            }
+            record.bellRung = true
+        } else {
+            record.bellRung = false
+        }
         let lit = (running < 0 || crossing) && Int(record.clock * 6) % 2 == 0
         for lamp in record.signalLamps {
             lamp.geometry?.firstMaterial?.emission.contents = lit ? PlatformColor.red : PlatformColor.black
@@ -692,6 +711,7 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
     private func triggerCondorAttack() {
         guard !condorAttacking else { return }
         condorAttacking = true
+        SoundPlayer.shared.play(.swoop)
         
         let condor = VoxelAssetFactory.shared.makeAndeanCondor()
         condor.name = "activeCondor"
@@ -723,6 +743,7 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
             Task { @MainActor in
                 guard let self else { return }
                 // Grab Tunki in talons and carry off
+                SoundPlayer.shared.play(.screech)
                 self.tunkiNode.removeFromParentNode()
                 self.tunkiNode.position = SCNVector3(0, -0.35, 0)
                 condor.addChildNode(self.tunkiNode)
@@ -876,6 +897,17 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
     private func triggerGameOver(_ reason: LossReason) {
         if case .gameOver = gameState { return }
         gameState = .gameOver(reason: reason)
+        switch reason {
+        case .trafficHit, .trainHit: SoundPlayer.shared.play(.hit)
+        case .llamaKick: SoundPlayer.shared.play(.kick)
+        case .drowned, .driftedOffScreen: SoundPlayer.shared.play(.splash)
+        case .condorSnatch: break // the screech already played as it grabbed the player
+        }
+        // The game-over tune follows once the hit has landed, unless a new run has started.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) { [weak self] in
+            guard let self, case .gameOver = self.gameState else { return }
+            SoundPlayer.shared.play(.gameOver)
+        }
         GameCenter.shared.submit(score: score)
         switch reason {
         case .llamaKick: GameCenter.shared.unlock(.llamaDrama)
