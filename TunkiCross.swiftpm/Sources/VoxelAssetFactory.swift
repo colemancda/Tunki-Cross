@@ -1,0 +1,202 @@
+import SceneKit
+
+#if os(macOS)
+import AppKit
+typealias PlatformColor = NSColor
+#else
+import UIKit
+typealias PlatformColor = UIColor
+#endif
+
+@MainActor
+final class VoxelAssetFactory {
+    static let shared = VoxelAssetFactory()
+    private var templateCache: [String: SCNNode] = [:]
+    
+    private init() {}
+    
+    func material(hex: UInt32, metalness: CGFloat = 0.0, roughness: CGFloat = 0.85) -> SCNMaterial {
+        let r = CGFloat((hex >> 16) & 0xFF) / 255.0
+        let g = CGFloat((hex >> 8) & 0xFF) / 255.0
+        let b = CGFloat(hex & 0xFF) / 255.0
+        
+        let mat = SCNMaterial()
+        mat.diffuse.contents = PlatformColor(red: r, green: g, blue: b, alpha: 1.0)
+        mat.metalness.contents = metalness
+        mat.roughness.contents = roughness
+        mat.lightingModel = .physicallyBased
+        return mat
+    }
+    
+    private func box(w: CGFloat, h: CGFloat, l: CGFloat, hex: UInt32, x: Float = 0, y: Float = 0, z: Float = 0, metalness: CGFloat = 0.0) -> SCNNode {
+        let geom = SCNBox(width: w, height: h, length: l, chamferRadius: 0.015)
+        geom.materials = [material(hex: hex, metalness: metalness)]
+        let node = SCNNode(geometry: geom)
+        node.position = SCNVector3(x, y, z)
+        node.castsShadow = true
+        return node
+    }
+    
+    /// Attempts to load a textureless USDZ from bundle; falls back to procedural voxel geometry.
+    func node(named name: String, fallback: () -> SCNNode) -> SCNNode {
+        if let cached = templateCache[name] {
+            return cached.clone()
+        }
+        
+        if let url = Bundle.module.url(forResource: name, withExtension: "usdz", subdirectory: "Models") ??
+                     Bundle.module.url(forResource: name, withExtension: "usdz"),
+           let scene = try? SCNScene(url: url, options: nil) {
+            let wrapper = SCNNode()
+            for child in scene.rootNode.childNodes {
+                wrapper.addChildNode(child.clone())
+            }
+            templateCache[name] = wrapper
+            return wrapper.clone()
+        }
+        
+        let built = fallback()
+        templateCache[name] = built
+        return built.clone()
+    }
+    
+    // MARK: - Character & Hazard Builders
+    
+    func makeTunki() -> SCNNode {
+        return node(named: "tunki_male") {
+            let root = SCNNode()
+            // Feet
+            root.addChildNode(box(w: 0.12, h: 0.14, l: 0.18, hex: 0xF5A623, x: -0.14, y: 0.07, z: 0.02))
+            root.addChildNode(box(w: 0.12, h: 0.14, l: 0.18, hex: 0xF5A623, x: 0.14, y: 0.07, z: 0.02))
+            // Bright scarlet-orange body
+            root.addChildNode(box(w: 0.52, h: 0.48, l: 0.56, hex: 0xFF3B1F, x: 0, y: 0.36, z: 0))
+            // Head & fan-shaped crest
+            root.addChildNode(box(w: 0.42, h: 0.34, l: 0.42, hex: 0xFF4522, x: 0, y: 0.72, z: -0.06))
+            root.addChildNode(box(w: 0.18, h: 0.30, l: 0.48, hex: 0xFF5722, x: 0, y: 0.96, z: -0.10))
+            // Yellow beak & eyes
+            root.addChildNode(box(w: 0.14, h: 0.12, l: 0.16, hex: 0xFFD54F, x: 0, y: 0.72, z: -0.32))
+            root.addChildNode(box(w: 0.44, h: 0.08, l: 0.08, hex: 0x1A1A1A, x: 0, y: 0.76, z: -0.14))
+            // Black wings with silver-grey flight tips (named for flap animation)
+            let leftWing = SCNNode()
+            leftWing.name = "leftWing"
+            leftWing.position = SCNVector3(-0.28, 0.46, 0)
+            leftWing.addChildNode(box(w: 0.12, h: 0.34, l: 0.44, hex: 0x181818, x: -0.04, y: -0.08, z: 0.04))
+            leftWing.addChildNode(box(w: 0.12, h: 0.12, l: 0.36, hex: 0xCFD8DC, x: -0.04, y: -0.26, z: 0.08))
+            root.addChildNode(leftWing)
+            
+            let rightWing = SCNNode()
+            rightWing.name = "rightWing"
+            rightWing.position = SCNVector3(0.28, 0.46, 0)
+            rightWing.addChildNode(box(w: 0.12, h: 0.34, l: 0.44, hex: 0x181818, x: 0.04, y: -0.08, z: 0.04))
+            rightWing.addChildNode(box(w: 0.12, h: 0.12, l: 0.36, hex: 0xCFD8DC, x: 0.04, y: -0.26, z: 0.08))
+            root.addChildNode(rightWing)
+            
+            // Black tail
+            root.addChildNode(box(w: 0.34, h: 0.16, l: 0.24, hex: 0x181818, x: 0, y: 0.34, z: 0.34))
+            return root
+        }
+    }
+    
+    func makeAndeanCondor() -> SCNNode {
+        return node(named: "condor") {
+            let root = SCNNode()
+            // Dark charcoal/black body
+            root.addChildNode(box(w: 0.65, h: 0.45, l: 0.95, hex: 0x1C1C22, x: 0, y: 0.35, z: 0))
+            // Iconic white fluffy neck ruff
+            root.addChildNode(box(w: 0.56, h: 0.26, l: 0.26, hex: 0xF5F5F5, x: 0, y: 0.44, z: -0.45))
+            // Bald dark-reddish head, comb & hooked ivory beak
+            root.addChildNode(box(w: 0.30, h: 0.26, l: 0.34, hex: 0x7B3F3B, x: 0, y: 0.46, z: -0.68))
+            root.addChildNode(box(w: 0.10, h: 0.14, l: 0.24, hex: 0x8E4A45, x: 0, y: 0.62, z: -0.68))
+            root.addChildNode(box(w: 0.14, h: 0.14, l: 0.22, hex: 0xECEFF1, x: 0, y: 0.42, z: -0.92))
+            // Broad wings with white upper secondary feathers
+            let leftWing = SCNNode()
+            leftWing.name = "leftWing"
+            leftWing.position = SCNVector3(-0.32, 0.45, 0)
+            leftWing.addChildNode(box(w: 1.35, h: 0.10, l: 0.68, hex: 0x18181D, x: -0.65, y: 0, z: 0.05))
+            leftWing.addChildNode(box(w: 1.05, h: 0.12, l: 0.26, hex: 0xFAFAFA, x: -0.52, y: 0.02, z: -0.10))
+            root.addChildNode(leftWing)
+            
+            let rightWing = SCNNode()
+            rightWing.name = "rightWing"
+            rightWing.position = SCNVector3(0.32, 0.45, 0)
+            rightWing.addChildNode(box(w: 1.35, h: 0.10, l: 0.68, hex: 0x18181D, x: 0.65, y: 0, z: 0.05))
+            rightWing.addChildNode(box(w: 1.05, h: 0.12, l: 0.26, hex: 0xFAFAFA, x: 0.52, y: 0.02, z: -0.10))
+            root.addChildNode(rightWing)
+            
+            // Talons
+            root.addChildNode(box(w: 0.14, h: 0.22, l: 0.18, hex: 0x90A4AE, x: -0.18, y: 0.10, z: 0.05))
+            root.addChildNode(box(w: 0.14, h: 0.22, l: 0.18, hex: 0x90A4AE, x: 0.18, y: 0.10, z: 0.05))
+            return root
+        }
+    }
+    
+    func makeMototaxi(direction: Float) -> SCNNode {
+        let n = node(named: "mototaxi_blue") {
+            let root = SCNNode()
+            // Blue lower chassis & yellow canopy
+            root.addChildNode(box(w: 1.45, h: 0.42, l: 0.78, hex: 0x1E56A0, x: 0, y: 0.28, z: 0))
+            root.addChildNode(box(w: 1.15, h: 0.48, l: 0.74, hex: 0x163172, x: -0.12, y: 0.70, z: 0))
+            root.addChildNode(box(w: 1.30, h: 0.14, l: 0.80, hex: 0xFFD600, x: -0.05, y: 0.98, z: 0))
+            // Wheels
+            root.addChildNode(box(w: 0.26, h: 0.26, l: 0.20, hex: 0x212121, x: 0.52, y: 0.13, z: 0))
+            root.addChildNode(box(w: 0.26, h: 0.26, l: 0.84, hex: 0x212121, x: -0.45, y: 0.13, z: 0))
+            return root
+        }
+        n.eulerAngles.y = direction > 0 ? 0 : .pi
+        return n
+    }
+    
+    func makeCombi(direction: Float) -> SCNNode {
+        let n = node(named: "combi_bus") {
+            let root = SCNNode()
+            // White Peruvian combi with teal & magenta stripes
+            root.addChildNode(box(w: 2.45, h: 0.34, l: 0.84, hex: 0xE0E0E0, x: 0, y: 0.26, z: 0))
+            root.addChildNode(box(w: 2.48, h: 0.14, l: 0.86, hex: 0xD81B60, x: 0, y: 0.48, z: 0))
+            root.addChildNode(box(w: 2.48, h: 0.14, l: 0.86, hex: 0x00ACC1, x: 0, y: 0.62, z: 0))
+            root.addChildNode(box(w: 2.40, h: 0.44, l: 0.82, hex: 0xFAFAFA, x: 0, y: 0.90, z: 0))
+            // Wheels
+            root.addChildNode(box(w: 0.32, h: 0.32, l: 0.90, hex: 0x212121, x: 0.75, y: 0.16, z: 0))
+            root.addChildNode(box(w: 0.32, h: 0.32, l: 0.90, hex: 0x212121, x: -0.75, y: 0.16, z: 0))
+            return root
+        }
+        n.eulerAngles.y = direction > 0 ? 0 : .pi
+        return n
+    }
+    
+    func makeLog(length: Int) -> SCNNode {
+        return node(named: "log_\(length)") {
+            let w = CGFloat(length) - 0.12
+            let root = SCNNode()
+            root.addChildNode(box(w: w, h: 0.26, l: 0.76, hex: 0x6D4C41, x: 0, y: -0.10, z: 0))
+            root.addChildNode(box(w: w - 0.16, h: 0.08, l: 0.64, hex: 0x8D6E63, x: 0, y: 0.04, z: 0))
+            return root
+        }
+    }
+    
+    func makeTree() -> SCNNode {
+        return node(named: "cloud_tree") {
+            let root = SCNNode()
+            root.addChildNode(box(w: 0.34, h: 0.65, l: 0.34, hex: 0x5D4037, x: 0, y: 0.325, z: 0))
+            root.addChildNode(box(w: 0.86, h: 0.55, l: 0.86, hex: 0x2E7D32, x: 0, y: 0.85, z: 0))
+            root.addChildNode(box(w: 0.62, h: 0.45, l: 0.62, hex: 0x43A047, x: 0, y: 1.30, z: 0))
+            return root
+        }
+    }
+    
+    func makeBoulder() -> SCNNode {
+        return node(named: "boulder") {
+            let root = SCNNode()
+            root.addChildNode(box(w: 0.82, h: 0.64, l: 0.82, hex: 0x757575, x: 0, y: 0.32, z: 0))
+            root.addChildNode(box(w: 0.58, h: 0.24, l: 0.58, hex: 0x689F38, x: 0.04, y: 0.68, z: -0.04))
+            return root
+        }
+    }
+    
+    func makeCoin() -> SCNNode {
+        return node(named: "inti_coin") {
+            let root = SCNNode()
+            root.addChildNode(box(w: 0.44, h: 0.44, l: 0.14, hex: 0xFFD700, x: 0, y: 0.38, z: 0, metalness: 0.85))
+            root.addChildNode(box(w: 0.26, h: 0.26, l: 0.18, hex: 0xFFA000, x: 0, y: 0.38, z: 0, metalness: 0.85))
+            return root
+        }
+    }
+}
