@@ -17,7 +17,9 @@ let model = try SCNScene(url: url, options: nil)
 let holder = SCNNode()
 for c in model.rootNode.childNodes { holder.addChildNode(c.clone()) }
 scene.rootNode.addChildNode(holder)
-let (mn, mx) = holder.boundingBox
+var (mn, mx) = holder.boundingBox
+holder.position.y = -mn.y  // stand models with a centered origin on the ground
+mx.y -= mn.y; mn.y = 0
 let size = max(mx.x - mn.x, mx.y - mn.y, mx.z - mn.z)
 
 if pose {
