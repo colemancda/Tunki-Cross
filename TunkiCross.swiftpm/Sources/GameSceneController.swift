@@ -1071,7 +1071,8 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         hop = nil
         queuedHop = nil
         switch reason {
-        case .trafficHit, .trainHit, .jaguarPounce, .seaLionBump, .boarCharge, .vultureMob, .parrotStrike: SoundPlayer.shared.play(.hit)
+        case .trafficHit, .trainHit, .seaLionBump, .boarCharge, .vultureMob, .parrotStrike: SoundPlayer.shared.play(.hit)
+        case .jaguarPounce: SoundPlayer.shared.play(.jaguar)
         case .llamaKick, .horseKick, .sheepButt: SoundPlayer.shared.play(.kick)
         case .drowned, .driftedOffScreen: SoundPlayer.shared.play(.splash)
         case .condorSnatch: break // the screech already played as it grabbed the player
