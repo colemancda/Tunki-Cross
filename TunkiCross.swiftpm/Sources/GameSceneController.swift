@@ -35,6 +35,8 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
     @Published var score: Int = 0
     @Published var coins: Int = UserDefaults.standard.integer(forKey: "tunki_coins")
     @Published var gameState: GameState = .ready
+    @Published private(set) var character: PlayableCharacter =
+        PlayableCharacter(rawValue: UserDefaults.standard.string(forKey: "tunki_character") ?? "") ?? .tunkiMale
     
     private let cameraNode = SCNNode()
     /// Carries the sun along with the camera so the shadow map only covers what is on screen.
@@ -141,7 +143,7 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         lastUpdateTime = nil
         gameState = .ready
         
-        tunkiNode = VoxelAssetFactory.shared.makeTunki()
+        tunkiNode = VoxelAssetFactory.shared.makeCharacter(character)
         tunkiNode.position = SCNVector3(0, 0, 0)
         scene.rootNode.addChildNode(tunkiNode)
         
@@ -150,6 +152,23 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         
         for z in -rowsBehind...rowsAhead {
             spawnRow(z: z)
+        }
+    }
+    
+    // MARK: - Character Picker
+    
+    /// Switches the player model; only before a run starts or after it ends.
+    func selectCharacter(_ next: PlayableCharacter) {
+        guard gameState != .playing, !condorAttacking, next != character else { return }
+        character = next
+        UserDefaults.standard.set(next.rawValue, forKey: "tunki_character")
+        if gameState == .ready {
+            let replacement = VoxelAssetFactory.shared.makeCharacter(next)
+            replacement.position = tunkiNode.position
+            replacement.eulerAngles = tunkiNode.eulerAngles
+            tunkiNode.removeFromParentNode()
+            tunkiNode = replacement
+            scene.rootNode.addChildNode(tunkiNode)
         }
     }
     
