@@ -11,7 +11,7 @@ struct TunkiCrossApp: App {
                 #endif
         }
         #if os(macOS)
-        .defaultSize(width: 720, height: 900)
+        .defaultSize(DebugOptions.windowSize ?? CGSize(width: 720, height: 900))
         #endif
     }
 }
