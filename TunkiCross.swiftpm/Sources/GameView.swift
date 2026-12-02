@@ -5,7 +5,7 @@ import SceneKit
 enum DebugOptions {
     /// Show SceneKit's frame rate, draw call and triangle counts.
     static let showsStatistics = ProcessInfo.processInfo.arguments.contains("-TunkiStats")
-    /// Keep the condor from swooping when the player stands still (backtracking still summons it).
+    /// Keep the camera from creeping forward, so standing still is safe (backtracking still summons the condor).
     static let disablesIdleCondor = ProcessInfo.processInfo.arguments.contains("-TunkiNoIdleCondor")
     /// Put one of each lane right after the safe start: a llama pasture on row 4, a river on 5,
     /// Inca stone on 6, a busy road on 7 and a railway on 8.
