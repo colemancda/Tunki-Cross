@@ -38,6 +38,25 @@ enum PartAnimator {
         animal.runAction(.repeatForever(bob), forKey: actionKey)
     }
 
+    /// A sea lion's gallop on land: both front flippers plant and push back together, then both hind
+    /// flippers swing forward together; the body surges and rocks, and the head and neck throw forward
+    /// with each push to carry its weight along. One stride takes `stride` seconds.
+    static func flipperGallop(_ animal: SCNNode, stride: TimeInterval) {
+        let half = stride / 2
+        for flipper in parts(of: animal, where: { $0.hasSuffix("Flipper") }) {
+            let swing: CGFloat = (flipper.name ?? "").hasPrefix("front") ? 0.45 : -0.4
+            flipper.runAction(.sequence([turn(x: swing, over: half / 2), .repeatForever(.sequence([turn(x: -swing, over: half), turn(x: swing, over: half)]))]), forKey: actionKey)
+        }
+        if let head = part(of: animal, named: "head") {
+            head.runAction(.repeatForever(.sequence([turn(x: 0.22, over: half), turn(x: -0.12, over: half)])), forKey: actionKey)
+        }
+        let surge = SCNAction.sequence([
+            .group([.moveBy(x: 0, y: 0.07, z: 0, duration: half), turn(x: -0.07, over: half)]),
+            .group([.moveBy(x: 0, y: -0.07, z: 0, duration: half), turn(x: 0.05, over: half)]),
+        ])
+        animal.runAction(.repeatForever(surge), forKey: actionKey)
+    }
+
     /// One hop lasting `duration` seconds: wings flap up, legs stretch (front forward, back backward,
     /// a bird's tuck back), the head lifts, and everything settles as it lands.
     static func hop(_ character: SCNNode, duration: TimeInterval) {
