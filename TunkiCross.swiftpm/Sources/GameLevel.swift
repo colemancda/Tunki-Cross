@@ -66,7 +66,7 @@ enum GameLevel: String, CaseIterable, Identifiable {
 
     /// The animals that cross the open rows.
     enum Walker {
-        case llama, jaguar, wildBoar, seaLion, horse
+        case llama, sheep, jaguar, wildBoar, parrot, seaLion, horse, vulture
 
         /// Walking speeds in tiles a second, before the run's difficulty adds to them. Sea lions
         /// lumber along slower than llamas; Paso horses step out faster.
@@ -74,6 +74,8 @@ enum GameLevel: String, CaseIterable, Identifiable {
             switch self {
             case .seaLion: return 0.7...1.1
             case .horse: return 1.6...2.3
+            case .parrot: return 2.0...2.8
+            case .sheep, .vulture: return 1.0...1.6
             case .llama, .jaguar, .wildBoar: return 1.3...2.0
             }
         }
@@ -84,7 +86,8 @@ enum GameLevel: String, CaseIterable, Identifiable {
         /// How much of the row the animal blocks, in tiles.
         var reach: Float {
             switch self {
-            case .llama: return 0.9
+            case .llama, .sheep: return 0.9
+            case .vulture, .parrot: return 1.0
             case .jaguar: return 1.4
             case .wildBoar: return 1.1
             case .seaLion: return 1.2
@@ -95,6 +98,9 @@ enum GameLevel: String, CaseIterable, Identifiable {
         var lossReason: LossReason {
             switch self {
             case .llama: return .llamaKick
+            case .sheep: return .sheepButt
+            case .vulture: return .vultureMob
+            case .parrot: return .parrotStrike
             case .jaguar: return .jaguarPounce
             case .wildBoar: return .boarCharge
             case .seaLion: return .seaLionBump
@@ -103,13 +109,15 @@ enum GameLevel: String, CaseIterable, Identifiable {
         }
     }
 
-    /// The animals that cross the open rows, one picked at random for each: jaguars and wild boars
-    /// in the Amazon, sea lions and Paso horses on the desert coast, and llamas in the highlands.
+    /// The animals that cross the open rows, one picked at random for each: jaguars, wild boars and
+    /// low-flying parrots in the Amazon, sea lions and Paso horses on the desert coast, llamas and
+    /// sheep in the Andes and Cusco, and llamas and black vultures by Lake Titicaca.
     var walkers: [Walker] {
         switch self {
-        case .amazon: return [.jaguar, .wildBoar]
+        case .amazon: return [.jaguar, .wildBoar, .parrot]
         case .coastalDesert: return [.seaLion, .horse]
-        case .andes, .titicaca, .cusco: return [.llama]
+        case .andes, .cusco: return [.llama, .sheep]
+        case .titicaca: return [.llama, .vulture]
         }
     }
 
