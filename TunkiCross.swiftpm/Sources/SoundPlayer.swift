@@ -48,7 +48,7 @@ final class SoundPlayer: ObservableObject {
     private var musicName: String?
 
     private init() {
-        #if os(iOS)
+        #if os(iOS) || os(tvOS)
         try? AVAudioSession.sharedInstance().setCategory(.playback, options: [.mixWithOthers])
         try? AVAudioSession.sharedInstance().setActive(true)
         #endif
