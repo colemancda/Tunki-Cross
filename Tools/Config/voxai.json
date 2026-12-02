@@ -66,5 +66,14 @@
       "rightLeg": "right_leg",
       "tail": "tail fan"
     }
+  },
+  "tunki_male": {
+    "parts": {
+      "leftWing": "left_wing",
+      "rightWing": "right_wing",
+      "leftLeg": "left_leg",
+      "rightLeg": "right_leg",
+      "tail": "tail"
+    }
   }
 }
