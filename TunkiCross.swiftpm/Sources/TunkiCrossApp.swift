@@ -16,11 +16,7 @@ struct ContentView: View {
     
     var body: some View {
         ZStack {
-            SceneView(
-                scene: controller.scene,
-                options: [],
-                delegate: controller
-            )
+            GameView(scene: controller.scene, delegate: controller)
             .ignoresSafeArea()
             .gesture(
                 DragGesture(minimumDistance: 18)
