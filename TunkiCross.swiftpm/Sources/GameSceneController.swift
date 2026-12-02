@@ -91,8 +91,9 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
     private var condorAttacking: Bool = false
     private let maxIdleSeconds: TimeInterval = 7.0
     
-    // Rows kept alive around the player; rows further ahead are hidden by fog anyway.
-    private let rowsBehind = 5
+    // Rows kept alive around the player, enough that the screen never shows past the first or last
+    // row, even in landscape; rows further ahead are hidden by fog anyway.
+    private let rowsBehind = 10
     
     // Camera: fixed isometric offset from the point it looks at; the look point sits ahead of and
     // left of the player so the Tunki lands centred in the lower part of the screen.
@@ -105,7 +106,7 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
     private static let minViewHalfHeight: CGFloat = 4.0
     /// How much of the player's sideways move the camera follows.
     private static let followX: Float = 0.75
-    private let rowsAhead = 16
+    private let rowsAhead = 22
     
     override init() {
         super.init()
@@ -342,6 +343,17 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         return .column(Int(x.rounded()))
     }
     
+    /// `hex` mixed a third of the way toward `haze`, for ground outside the playable width.
+    private static func faded(_ hex: UInt32, toward haze: UInt32) -> UInt32 {
+        let t: Float = 0.35
+        var out: UInt32 = 0
+        for shift: UInt32 in [16, 8, 0] {
+            let a = Float((hex >> shift) & 0xFF), b = Float((haze >> shift) & 0xFF)
+            out |= UInt32((a + (b - a) * t).rounded()) << shift
+        }
+        return out
+    }
+
     /// Top of each lane's ground strip.
     private static func groundTop(of lane: LaneType) -> Float {
         switch lane {
@@ -427,7 +439,8 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         
         let factory = VoxelAssetFactory.shared
         
-        // Ground strip, running on past the playable edge; nothing marks the edge itself.
+        // Ground strip across the playable width, then on out to the ends of the row a little faded
+        // toward the sky, so the out-of-bounds sides read as out of reach.
         let groundHex: UInt32
         let palette = level.palette
         switch lane {
@@ -443,11 +456,21 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
             groundHex = palette.railway
         }
         
-        let stripGeom = SCNBox(width: 27, height: 0.3, length: 1.0, chamferRadius: 0)
+        let playHalf = Float(LevelGenerator.halfWidth) + 0.5
+        let sideWidth = LevelGenerator.worldHalfWidth - playHalf
+        let stripY = Self.groundTop(of: lane) - 0.15
+        let stripGeom = SCNBox(width: CGFloat(2 * playHalf), height: 0.3, length: 1.0, chamferRadius: 0)
         stripGeom.materials = [factory.material(hex: groundHex)]
         let stripNode = SCNNode(geometry: stripGeom)
-        stripNode.position = SCNVector3(0, Self.groundTop(of: lane) - 0.15, 0)
+        stripNode.position = SCNVector3(0, stripY, 0)
         rowNode.addChildNode(stripNode)
+        let sideGeom = SCNBox(width: CGFloat(sideWidth), height: 0.3, length: 1.0, chamferRadius: 0)
+        sideGeom.materials = [factory.material(hex: Self.faded(groundHex, toward: palette.sky))]
+        for side: Float in [-1, 1] {
+            let sideNode = SCNNode(geometry: sideGeom)
+            sideNode.position = SCNVector3(side * (playHalf + sideWidth / 2), stripY, 0)
+            rowNode.addChildNode(sideNode)
+        }
         
         switch lane {
         case .safeGrass(let trees, let coinXs, let walk):
