@@ -503,7 +503,7 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
                 // About two thirds of a tile per stride, so faster llamas step faster.
                 PartAnimator.walk(body, stride: TimeInterval(min(max(0.65 / walk.speed, 0.4), 1.0)))
                 rowNode.addChildNode(llama)
-                record.llama = MovingEntity(node: llama, x: walk.startX, width: level == .amazon ? 1.0 : 0.9)
+                record.llama = MovingEntity(node: llama, x: walk.startX, width: level == .amazon ? 1.4 : 0.9)
             }
             
         case .incaStone(let boulders, let coinXs):
