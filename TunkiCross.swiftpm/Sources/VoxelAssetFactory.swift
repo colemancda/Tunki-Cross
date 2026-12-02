@@ -70,8 +70,8 @@ final class VoxelAssetFactory {
         var size: Float
         /// Extra scale across lanes (Z) so wide vehicles stay within one lane.
         var laneSquash: Float = 1
-        /// Extra vertical scale (keeps a slimmed log round).
-        var heightSquash: Float = 1
+        /// Thickness across the lane (Z); height scales with it so a slimmed log stays round.
+        var depth: Float? = nil
         /// Generated models face +Z; characters face -Z and vehicles +X in the game.
         var yaw: Float = .pi
         /// Height of the model's top instead of standing it on y = 0 (floating logs ride low in the water).
@@ -85,7 +85,8 @@ final class VoxelAssetFactory {
         "capybara": ModelFit(axis: .footprint, size: 0.88),
         "condor": ModelFit(axis: .x, size: 2.4),
         "llama": ModelFit(axis: .footprint, size: 0.9),
-        "log_2": ModelFit(axis: .x, size: 1.88, laneSquash: 0.63, heightSquash: 0.63, topAt: 0.08),
+        "log_2": ModelFit(axis: .x, size: 1.88, depth: 0.76, topAt: 0.08),
+        "log_3": ModelFit(axis: .x, size: 2.88, depth: 0.76, topAt: 0.08),
         "mototaxi_blue": ModelFit(axis: .x, size: 1.8, laneSquash: 0.66),
         "combi_bus": ModelFit(axis: .x, size: 2.7, laneSquash: 0.66),
         "passenger_man": ModelFit(axis: .y, size: 0.62),
@@ -111,7 +112,8 @@ final class VoxelAssetFactory {
         }
         guard extent > 0 else { return }
         let s = fit.size / extent
-        holder.scale = SCNVector3(s, s * fit.heightSquash, s * fit.laneSquash)
+        let cross = fit.depth.map { $0 / (Float(mx.z - mn.z) * s) } ?? fit.laneSquash
+        holder.scale = SCNVector3(s, s * (fit.depth == nil ? 1 : cross), s * cross)
         (mn, mx) = wrapper.boundingBox
         let lift = fit.topAt.map { $0 - Float(mx.y - mn.y) } ?? 0
         holder.position = SCNVector3(Float(-(mn.x + mx.x) / 2), Float(-mn.y) + lift, Float(-(mn.z + mx.z) / 2))
