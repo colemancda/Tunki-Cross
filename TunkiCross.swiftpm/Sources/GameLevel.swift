@@ -80,14 +80,14 @@ enum GameLevel: String, CaseIterable, Identifiable {
         case .coastalDesert:
             // Sand and cactus, the busy Panamericana, and only a rare irrigation canal.
             return [
-                RowMix(safe: 36, stone: 15, pasture: 0, scenery: 16, rail: 0.8, road: 0.88),
-                RowMix(safe: 28, stone: 10, pasture: 0, scenery: 14, rail: 1, road: 0.92),
+                RowMix(safe: 36, stone: 15, pasture: 0, scenery: 16, rail: 0.8, road: 0.95),
+                RowMix(safe: 28, stone: 10, pasture: 0, scenery: 14, rail: 1, road: 0.96),
             ]
         case .titicaca:
-            // Wide stretches of lake to cross on floating reeds, between grassy shores with llamas.
+            // Stretches of lake to cross on floating reeds, between grassy shores with llamas and lakeside roads.
             return [
-                RowMix(safe: 32, stone: 10, pasture: 30, scenery: 18, rail: 0.6, road: 0.28),
-                RowMix(safe: 26, stone: 0, pasture: 25, scenery: 18, rail: 0.6, road: 0.2),
+                RowMix(safe: 32, stone: 10, pasture: 30, scenery: 18, rail: 0.6, road: 0.55),
+                RowMix(safe: 26, stone: 0, pasture: 25, scenery: 18, rail: 0.6, road: 0.5),
             ]
         case .cusco:
             // Stone-walled streets full of traffic, small plazas, and the train to Machu Picchu.
