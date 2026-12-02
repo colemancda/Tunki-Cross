@@ -27,11 +27,13 @@ struct ContentView: View {
     private static let coinIcon = bundleImage("inti_coin_icon")
 
     private static func bundleImage(_ name: String) -> Image? {
-        guard let url = Bundle.main.url(forResource: name, withExtension: "png") else { return nil }
+        guard let url = Bundle.game.url(forResource: name, withExtension: "png") else { return nil }
         #if os(macOS)
         return NSImage(contentsOf: url).map { Image(nsImage: $0) }
-        #else
+        #elseif canImport(UIKit)
         return UIImage(contentsOfFile: url.path).map { Image(uiImage: $0) }
+        #else
+        return (try? Data(contentsOf: url)).map { Image(pngData: $0) }
         #endif
     }
 
