@@ -43,16 +43,16 @@ final class VoxelAssetFactory {
     /// A `variant` is a differently dressed copy of the model, kept as its own template: other
     /// `riders` than the model's own, and materials repainted by name (`colors`).
     func node(named name: String, variant: String = "", riders: [Rider]? = nil, colors: [String: UInt32] = [:],
-              fallback: () -> SCNNode) -> SCNNode {
+              fit fitOverride: ModelFit? = nil, fallback: () -> SCNNode) -> SCNNode {
         let key = variant.isEmpty ? name : "\(name)#\(variant)"
         if let cached = templateCache[key] {
             return cached.clone()
         }
         
         if let wrapper = loadModel(named: name) {
-            if let fit = Self.modelFits[name] {
+            if let fit = fitOverride ?? Self.modelFits[name] {
                 for rider in riders ?? fit.riders {
-                    seat(rider, in: wrapper, laneSquash: fit.depth == nil ? fit.laneSquash : 1)
+                    seat(rider, in: wrapper, scale: fit.riderScale, laneSquash: fit.depth == nil ? fit.laneSquash : 1)
                 }
                 normalize(wrapper, fit: fit)
             }
@@ -126,33 +126,31 @@ final class VoxelAssetFactory {
     /// A passenger seated in a vehicle. Both models are Y up and face +Z; values are in their own units.
     struct Rider {
         var model: String
-        /// The vehicle seat: cushion top (y) and the front of its backrest (z).
+        /// The vehicle seat: cushion top (y) and the front of its backrest (z); x is across the vehicle.
         var seatY: Float, seatZ: Float
+        var seatX: Float = 0
         /// The passenger's own seat surface (y) and back (z).
         var anchorY: Float, anchorZ: Float
         /// Repainted materials of this passenger (clothing).
         var colors: [String: UInt32] = [:]
     }
 
-    /// Passenger size against the vehicle model. Checked in Blender for the mototaxi: at 0.40 the man
-    /// (driver saddle) and the woman (rear bench) clear the roof, pillars, handlebars and floor.
-    private static let riderScale: Float = 0.40
-
-    /// Adds the passenger before the vehicle is normalized, so it turns and scales with it. It is widened
-    /// back by the lane squash so people keep their shape; at 0.40 they still fit the narrowed cabin.
-    private func seat(_ rider: Rider, in vehicle: SCNNode, laneSquash: Float) {
+    /// Adds the passenger before the vehicle is normalized, so it turns and scales with it, at `scale`
+    /// against the vehicle model (ModelFit.riderScale). It is widened back by the lane squash so people
+    /// keep their shape.
+    private func seat(_ rider: Rider, in vehicle: SCNNode, scale k: Float, laneSquash: Float) {
         guard let person = loadModel(named: rider.model) else { return }
         repaint(person, rider.colors)
-        let k = Self.riderScale
         person.scale = SCNVector3(k / laneSquash, k, k)
-        // Lifted 0.02 so the passenger sits on the cushion instead of inside it.
-        person.position = SCNVector3(0, rider.seatY + 0.02 - k * rider.anchorY, rider.seatZ + 0.02 - k * rider.anchorZ)
+        // Lifted a little so the passenger sits on the cushion instead of inside it.
+        let lift = 0.02 * k / 0.4
+        person.position = SCNVector3(rider.seatX, rider.seatY + lift - k * rider.anchorY, rider.seatZ + lift - k * rider.anchorZ)
         vehicle.addChildNode(person)
     }
 
     /// How a model is placed on the grid: turned to face the game's forward direction and scaled so
     /// one axis spans `size` tiles. Models are used as generated, so this lives here, not in the files.
-    private struct ModelFit {
+    struct ModelFit {
         enum Axis { case x, y, z, footprint }
         var axis: Axis
         var size: Float
@@ -166,6 +164,13 @@ final class VoxelAssetFactory {
         var topAt: Float? = nil
         /// Passengers seated in a vehicle.
         var riders: [Rider] = []
+        /// Passenger size against the vehicle model, small enough that a seated person clears the roof.
+        /// At 0.40 in the mototaxi the man (driver saddle) and the woman (rear bench) clear the roof,
+        /// pillars, handlebars and floor (checked in Blender).
+        var riderScale: Float = 0.40
+        /// For a boat: the height of its deck in model units. topAt then places the deck, not the
+        /// model's top, so the bow and stern rise above the water.
+        var deck: Float? = nil
     }
 
     private static let modelFits: [String: ModelFit] = [
@@ -178,12 +183,16 @@ final class VoxelAssetFactory {
         // One tile long so neighbouring pieces join into a wall; the carved, mossy front faces the camera.
         "inti_coin": ModelFit(axis: .y, size: 0.5, yaw: 0, topAt: 0.62),
         "llama": ModelFit(axis: .footprint, size: 0.9),
-        "log_2": ModelFit(axis: .x, size: 1.88, depth: 0.76, topAt: 0.08),
-        "log_3": ModelFit(axis: .x, size: 2.88, depth: 0.76, topAt: 0.08),
+        "log_2": ModelFit(axis: .x, size: 1.88, depth: 0.76, topAt: floatingDeck),
+        "log_3": ModelFit(axis: .x, size: 2.88, depth: 0.76, topAt: floatingDeck),
         // Vehicles are modelled facing +Z; a quarter turn points them along +X.
         // The driver always rides; makeMototaxi adds a back passenger to some.
         "mototaxi_blue": ModelFit(axis: .x, size: 1.8, laneSquash: 0.66, yaw: .pi / 2, riders: [mototaxiDriver]),
         "combi_bus": ModelFit(axis: .x, size: 2.7, laneSquash: 0.66, yaw: .pi / 2),
+        // Seats in the open cabins (VoxAI models): at 0.33 (pickup) and 0.155 (the lower wagon) the
+        // woman, the taller passenger, clears the roof, and people fit side by side on the rear bench.
+        "pickup_4x4": ModelFit(axis: .x, size: VehicleKind.pickup.length, laneSquash: 0.66, yaw: .pi / 2, riderScale: 0.33),
+        "station_wagon": ModelFit(axis: .x, size: VehicleKind.stationWagon.length, laneSquash: 0.72, yaw: .pi / 2, riderScale: 0.155),
         // Locomotive and two carriages, as long as the train the game moves; narrowed to about 0.9 tiles.
         "train": ModelFit(axis: .x, size: TrainSchedule.length, laneSquash: 0.75, yaw: .pi / 2),
     ]
@@ -213,7 +222,8 @@ final class VoxelAssetFactory {
         let cross = fit.depth.map { $0 / (Float(mx.z - mn.z) * s) } ?? fit.laneSquash
         holder.scale = SCNVector3(s, s * (fit.depth == nil ? 1 : cross), s * cross)
         (mn, mx) = wrapper.boundingBox
-        let lift = fit.topAt.map { $0 - Float(mx.y - mn.y) } ?? 0
+        let top = fit.deck.map { $0 * Float(holder.scale.y) } ?? Float(mx.y - mn.y)
+        let lift = fit.topAt.map { $0 - top } ?? 0
         holder.position = SCNVector3(Float(-(mn.x + mx.x) / 2), Float(-mn.y) + lift, Float(-(mn.z + mx.z) / 2))
     }
 
@@ -411,6 +421,101 @@ final class VoxelAssetFactory {
         return n
     }
     
+    /// Height of a log's top, or a reed boat's deck, above the river row: what the player stands on.
+    static let floatingDeck: Float = 0.08
+
+    /// A totora reed boat `length` tiles long (2 or 3) for Lake Titicaca, sailing bow first along `direction`.
+    /// One model serves both lengths, fitted like the log of that length; its deck is 2.0 high in model units.
+    func makeReedBoat(length: Int, direction: Float) -> SCNNode {
+        let fit = ModelFit(axis: .x, size: Float(length) - 0.12, depth: 0.76, yaw: 0, topAt: Self.floatingDeck, deck: 2.0)
+        let n = node(named: "reed_boat", variant: "\(length)", fit: fit) { makeLog(length: length) }
+        // The curved reed bundles at bow and stern come wound inside out in places; drawing both sides
+        // keeps the hull closed (the model's normals still light it from outside).
+        n.enumerateHierarchy { child, _ in
+            child.geometry?.materials.forEach { $0.isDoubleSided = true }
+        }
+        n.eulerAngles.y = direction > 0 ? 0 : .pi
+        return n
+    }
+
+    func makeVehicle(_ kind: VehicleKind, direction: Float) -> SCNNode {
+        switch kind {
+        case .mototaxi: return makeMototaxi(direction: direction)
+        case .combi: return makeCombi(direction: direction)
+        case .pickup: return makePickup(direction: direction)
+        case .stationWagon: return makeStationWagon(direction: direction)
+        }
+    }
+
+    /// A seat in a car's open cabin, in the model's units: cushion top (y), front of the backrest (z), and x.
+    private struct Seat { let x: Float, y: Float, z: Float }
+
+    /// The people who ride, sitting as they do on the mototaxi: seat surface (anchorY) and back (anchorZ).
+    private static let people: [(model: String, anchorY: Float, anchorZ: Float)] = [
+        ("passenger_man", 0, -0.8), ("passenger_woman", 1.48, -0.8),
+    ]
+
+    /// A driver in the first seat and 0 or more passengers in random other seats, each a random person in
+    /// random clothes; `key` names the combination for the template cache.
+    private static func riders(in seats: [Seat]) -> (riders: [Rider], key: String) {
+        let others = Array(seats.indices.dropFirst()).shuffled().prefix(Int.random(in: 0..<seats.count))
+        var riders: [Rider] = []
+        var key = ""
+        for index in [0] + others.sorted() {
+            let who = Int.random(in: 0..<people.count)
+            let clothes = Int.random(in: 0..<clothing.count)
+            let person = people[who]
+            let seat = seats[index]
+            riders.append(Rider(model: person.model, seatY: seat.y, seatZ: seat.z, seatX: seat.x,
+                                anchorY: person.anchorY, anchorZ: person.anchorZ, colors: Self.clothes(clothes, of: person.model)))
+            key += "\(index)\(who)\(clothes)"
+        }
+        return (riders, key)
+    }
+
+    /// Driver on the left front; front passenger; the rear bench for two.
+    private static let pickupSeats = [
+        Seat(x: 0.76, y: 1.78, z: 0.09), Seat(x: -0.76, y: 1.78, z: 0.09),
+        Seat(x: 0.68, y: 1.74, z: -1.05), Seat(x: -0.68, y: 1.74, z: -1.05),
+    ]
+    /// Pickup paint: body and the stripe along it. White with a red stripe is the model's own; the other
+    /// is the dark blue Hilux with its grey side stripe.
+    private static let pickupPaints: [(body: UInt32, stripe: UInt32)] = [(0xF2F2F2, 0xD32F2F), (0x1E2C55, 0x8C9096)]
+
+    func makePickup(direction: Float) -> SCNNode {
+        let paint = Int.random(in: 0..<Self.pickupPaints.count)
+        let (riders, key) = Self.riders(in: Self.pickupSeats)
+        var colors: [String: UInt32] = [:]
+        if paint > 0 {
+            colors["Recolorable_solid_white_body_paint"] = Self.pickupPaints[paint].body
+            colors["Recolorable_signal_red_coach_stripe"] = Self.pickupPaints[paint].stripe
+        }
+        let n = node(named: "pickup_4x4", variant: "\(paint)-\(key)", riders: riders, colors: colors) {
+            makeCombi(direction: 1)
+        }
+        n.eulerAngles.y = direction > 0 ? 0 : .pi
+        return n
+    }
+
+    /// Driver on the left front; front passenger; the rear bench for three.
+    private static let wagonSeats = [
+        Seat(x: 0.43, y: 0.59, z: -0.07), Seat(x: -0.43, y: 0.59, z: -0.07),
+        Seat(x: 0.48, y: 0.62, z: -1.01), Seat(x: 0, y: 0.62, z: -1.01), Seat(x: -0.48, y: 0.62, z: -1.01),
+    ]
+    /// Station wagon paint: taxi yellow (the model's own) or white.
+    private static let wagonPaints: [UInt32] = [0xF5C400, 0xF2F2F2]
+
+    func makeStationWagon(direction: Float) -> SCNNode {
+        let paint = Int.random(in: 0..<Self.wagonPaints.count)
+        let (riders, key) = Self.riders(in: Self.wagonSeats)
+        let colors = paint > 0 ? ["Recolorable_taxi_yellow_enamel": Self.wagonPaints[paint]] : [:]
+        let n = node(named: "station_wagon", variant: "\(paint)-\(key)", riders: riders, colors: colors) {
+            makeMototaxi(direction: 1)
+        }
+        n.eulerAngles.y = direction > 0 ? 0 : .pi
+        return n
+    }
+
     func makeLog(length: Int) -> SCNNode {
         return node(named: "log_\(length)") {
             let w = CGFloat(length) - 0.12
