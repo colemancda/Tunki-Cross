@@ -102,7 +102,7 @@ final class GameCenter: ObservableObject {
             authenticate(retry: true)
             return
         }
-        #if os(iOS)
+        #if os(iOS) || os(tvOS)
         let dashboard = GKGameCenterViewController(state: .dashboard)
         dashboard.gameCenterDelegate = DashboardCloser.shared
         Self.present(dashboard)
@@ -114,7 +114,7 @@ final class GameCenter: ObservableObject {
     /// Opens the Game Center dashboard on the list of leaderboards (high score and coins).
     func showLeaderboard() {
         guard isAuthenticated else { return }
-        #if os(iOS)
+        #if os(iOS) || os(tvOS)
         let dashboard = GKGameCenterViewController(state: .leaderboards)
         dashboard.gameCenterDelegate = DashboardCloser.shared
         Self.present(dashboard)
@@ -219,7 +219,7 @@ final class GameCenter: ObservableObject {
     }
 
     private static func present(_ viewController: PlatformViewController) {
-        #if os(iOS)
+        #if os(iOS) || os(tvOS)
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         guard var top = scenes.flatMap(\.windows).first(where: \.isKeyWindow)?.rootViewController else { return }
         while let presented = top.presentedViewController { top = presented }
@@ -230,7 +230,7 @@ final class GameCenter: ObservableObject {
     }
 }
 
-#if os(iOS)
+#if os(iOS) || os(tvOS)
 typealias PlatformViewController = UIViewController
 
 /// Dismisses the Game Center dashboard when the player closes it.
