@@ -24,6 +24,7 @@ struct ContentView: View {
     @StateObject private var controller = GameSceneController()
     @StateObject private var inputRouter = InputRouter()
     @ObservedObject private var gameCenter = GameCenter.shared
+    @ObservedObject private var sound = SoundPlayer.shared
     
     var body: some View {
         ZStack {
@@ -97,7 +98,10 @@ struct ContentView: View {
                                 .shadow(color: .black, radius: 2, x: 2, y: 2)
                         }
                         HStack(spacing: 14) {
-                            Button { controller.selectCharacter(controller.character.cycled(by: -1)) } label: {
+                            Button {
+                                SoundPlayer.shared.play(.select)
+                                controller.selectCharacter(controller.character.cycled(by: -1))
+                            } label: {
                                 Image(systemName: "chevron.left.circle.fill").font(.system(size: 30))
                             }
                             .keyboardShortcut("q", modifiers: [])
@@ -105,7 +109,10 @@ struct ContentView: View {
                                 .font(.system(size: 20, weight: .heavy, design: .rounded))
                                 .foregroundColor(.white)
                                 .frame(minWidth: 180)
-                            Button { controller.selectCharacter(controller.character.cycled(by: 1)) } label: {
+                            Button {
+                                SoundPlayer.shared.play(.select)
+                                controller.selectCharacter(controller.character.cycled(by: 1))
+                            } label: {
                                 Image(systemName: "chevron.right.circle.fill").font(.system(size: 30))
                             }
                             .keyboardShortcut("e", modifiers: [])
@@ -115,7 +122,10 @@ struct ContentView: View {
                         .padding(.vertical, 6)
                         .background(Color.black.opacity(0.45))
                         .clipShape(Capsule())
-                        leaderboardButton
+                        HStack(spacing: 10) {
+                            leaderboardButton
+                            soundButton
+                        }
                         Text("Tap, Swipe, WASD / Arrows, or Gamepad to Hop")
                             .font(.system(size: 15, weight: .bold, design: .rounded))
                             .foregroundColor(.white)
@@ -133,7 +143,10 @@ struct ContentView: View {
                             .font(.system(size: 24, weight: .black, design: .rounded))
                             .foregroundColor(.white)
                         
-                        Button(action: { controller.resetGame() }) {
+                        Button(action: {
+                            SoundPlayer.shared.play(.click)
+                            controller.resetGame()
+                        }) {
                             Text("PLAY AGAIN")
                                 .font(.system(size: 20, weight: .black, design: .rounded))
                                 .foregroundColor(.black)
@@ -187,7 +200,10 @@ struct ContentView: View {
     @ViewBuilder
     private var leaderboardButton: some View {
         if gameCenter.isAuthenticated {
-            Button(action: { gameCenter.showLeaderboard() }) {
+            Button(action: {
+                SoundPlayer.shared.play(.click)
+                gameCenter.showLeaderboard()
+            }) {
                 Label("LEADERBOARD", systemImage: "trophy.fill")
                     .font(.system(size: 15, weight: .black, design: .rounded))
                     .foregroundColor(.white)
@@ -198,5 +214,19 @@ struct ContentView: View {
             }
             .buttonStyle(.plain)
         }
+    }
+    
+    /// Turns the sound effects on or off; the choice is remembered.
+    private var soundButton: some View {
+        Button(action: { sound.toggleMute() }) {
+            Image(systemName: sound.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                .font(.system(size: 16, weight: .black))
+                .foregroundColor(.white)
+                .frame(width: 38, height: 34)
+                .background(Color.black.opacity(0.45))
+                .clipShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(sound.isMuted ? "Sound off" : "Sound on")
     }
 }
