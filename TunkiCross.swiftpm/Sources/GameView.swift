@@ -26,7 +26,7 @@ struct GameView {
         view.antialiasingMode = .multisampling4X
         view.allowsCameraControl = false
         view.showsStatistics = DebugOptions.showsStatistics
-        view.backgroundColor = .clear
+        view.backgroundColor = PlatformColor.clear
         return view
     }
 }
@@ -36,9 +36,42 @@ extension GameView: NSViewRepresentable {
     func makeNSView(context: Context) -> SCNView { makeSceneView() }
     func updateNSView(_ view: SCNView, context: Context) {}
 }
-#else
+#elseif canImport(UIKit)
 extension GameView: UIViewRepresentable {
     func makeUIView(context: Context) -> SCNView { makeSceneView() }
     func updateUIView(_ view: SCNView, context: Context) {}
+}
+#else
+/// On Linux, Cacao's SwiftUI has no platform views: the scene's frames are drawn offscreen and shown by
+/// `SceneSurface`, and the SwiftUI taps and drags around it reach the game as they do on iOS.
+extension GameView: View {
+    var body: some View {
+        SceneHost(make: makeSceneView)
+    }
+}
+
+/// Makes the `SCNView` once, when first shown, as `makeUIView` does: `GameView` itself is made again whenever
+/// the HUD around it changes.
+private struct SceneHost: View {
+    let make: () -> SCNView
+    @State private var view: SCNView?
+
+    var body: some View {
+        ZStack {
+            if let view {
+                SceneSurface(view: view)
+            }
+        }
+        .onAppear {
+            if view == nil { view = make() }
+        }
+    }
+}
+#endif
+
+#if !os(Linux)
+extension Bundle {
+    /// Where the game's resources are: the app bundle.
+    static var game: Bundle { .main }
 }
 #endif
