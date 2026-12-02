@@ -85,11 +85,16 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         case log(MovingEntity, index: Int)
     }
     
-    // Timing & Condor Idle Penalty
+    // Timing & the condor that takes players who fall behind
     private var lastUpdateTime: TimeInterval?
-    private var idleTimer: TimeInterval = 0
     private var condorAttacking: Bool = false
-    private let maxIdleSeconds: TimeInterval = 7.0
+    /// The row the camera frames. It creeps forward on its own during a run and jumps ahead with the
+    /// player's furthest row, so the player has to keep moving.
+    private var scrollZ: Float = 0
+    /// Rows the player may fall behind the camera before the condor takes them.
+    private static let condorReach: Float = 3
+    /// The camera's own pace in rows a second: a player who stands still is taken after seven seconds.
+    private static let scrollSpeed: Float = condorReach / 7
     
     // Rows kept alive around the player, enough that the screen never shows past the first or last
     // row, even in landscape; rows further ahead are hidden by fog anyway.
@@ -173,7 +178,7 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         hop = nil
         queuedHop = nil
         ride = nil
-        idleTimer = 0
+        scrollZ = 0
         condorAttacking = false
         lastUpdateTime = nil
         gameState = .ready
@@ -274,18 +279,11 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
             }
         }
         
-        // Backtracking too far behind max progress triggers the Andean Condor
-        if targetZ <= maxZReached - 3 {
-            triggerCondorAttack()
-            return
-        }
-        
         // Hopping forward off the tracks onto the next row counts as crossing the railway.
         if targetZ == playerGridZ + 1, case .railway = rows[playerGridZ]?.lane {
             GameCenter.shared.unlock(.allAboard)
         }
         
-        idleTimer = 0
         playerGridZ = targetZ
         switch tile {
         case .column(let column):
@@ -733,15 +731,19 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         
         advanceHop(by: dt)
         
-        // Idle timer -> Andean Condor swoop
-        idleTimer += TimeInterval(dt)
-        if idleTimer >= maxIdleSeconds && !DebugOptions.disablesIdleCondor {
+        // The camera creeps forward, and never frames a row behind the player's best.
+        if !DebugOptions.disablesIdleCondor {
+            scrollZ += Self.scrollSpeed * dt
+        }
+        scrollZ = max(scrollZ, Float(maxZReached))
+        // Falling too far behind it, by standing still or hopping back, brings the Andean Condor.
+        if Float(playerGridZ) < scrollZ - Self.condorReach {
             triggerCondorAttack()
             return
         }
         
         // Smooth camera follow
-        let target = Self.cameraPosition(lookingAtX: playerWorldX * Self.followX, z: Float(-maxZReached))
+        let target = Self.cameraPosition(lookingAtX: playerWorldX * Self.followX, z: -scrollZ)
         let targetCamZ = target.z
         let targetCamX = target.x
         cameraNode.position.z += (targetCamZ - cameraNode.position.z) * min(1.0, dt * 6.0)
@@ -801,7 +803,7 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         }
     }
 
-    // MARK: - Andean Condor Idle / Backtrack Penalty
+    // MARK: - Andean Condor, for players left behind
     
     private func triggerCondorAttack() {
         guard !condorAttacking else { return }
