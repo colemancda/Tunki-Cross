@@ -1,3 +1,4 @@
+import Observation
 import Foundation
 import GameController
 
@@ -56,21 +57,22 @@ enum InputStyle: Equatable {
 /// connected. Keys are bound in the SwiftUI view with keyboard shortcuts.
 /// On Apple TV the focus engine moves through the menus with the Siri Remote and controllers, so
 /// there their pads, sticks and select buttons only steer hops while a run is on.
+@Observable
 @MainActor
-final class InputRouter: ObservableObject {
-    var onHop: ((HopDirection) -> Void)?
-    var onCommand: ((MenuCommand) -> Void)?
+final class InputRouter {
+    @ObservationIgnored var onHop: ((HopDirection) -> Void)?
+    @ObservationIgnored var onCommand: ((MenuCommand) -> Void)?
     /// Whether the title screen or the game-over card is up.
-    var menuIsOpen: (() -> Bool)?
+    @ObservationIgnored var menuIsOpen: (() -> Bool)?
 
     /// Controller presses before this time are ignored: the press that hit a menu button.
-    private var quietUntil = Date.distantPast
+    @ObservationIgnored private var quietUntil = Date.distantPast
 
-    @Published private(set) var style: InputStyle = .touch
+    private(set) var style: InputStyle = .touch
 
-    private var stickXEngaged = false
-    private var stickYEngaged = false
-    private var observers: [NSObjectProtocol] = []
+    @ObservationIgnored private var stickXEngaged = false
+    @ObservationIgnored private var stickYEngaged = false
+    @ObservationIgnored private var observers: [NSObjectProtocol] = []
 
     init() {
         setupGameControllers()
