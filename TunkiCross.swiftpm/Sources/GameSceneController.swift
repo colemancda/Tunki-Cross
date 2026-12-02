@@ -1,3 +1,4 @@
+import Observation
 import SceneKit
 import SwiftUI
 
@@ -44,38 +45,39 @@ private final class RowRecord {
     }
 }
 
+@Observable
 @MainActor
-final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDelegate {
+final class GameSceneController: NSObject, SCNSceneRendererDelegate {
     let scene = SCNScene()
     
-    @Published var score: Int = 0
-    @Published var coins: Int = UserDefaults.standard.integer(forKey: "tunki_coins")
-    @Published var gameState: GameState = .ready
-    @Published private(set) var character: PlayableCharacter =
+    var score: Int = 0
+    var coins: Int = UserDefaults.standard.integer(forKey: "tunki_coins")
+    var gameState: GameState = .ready
+    private(set) var character: PlayableCharacter =
         PlayableCharacter(rawValue: UserDefaults.standard.string(forKey: "tunki_character") ?? "") ?? .tunkiMale
     /// A different level at random each time the app opens (a `-tunki_level <name>` launch
     /// argument picks one, for testing).
-    @Published private(set) var level: GameLevel =
+    private(set) var level: GameLevel =
         GameLevel(rawValue: UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)["tunki_level"] as? String ?? "")
         ?? GameLevel.allCases.randomElement() ?? .andes
     
     private let cameraNode = SCNNode()
     /// Carries the sun along with the camera.
     private let lightFollowNode = SCNNode()
-    private var tunkiNode = SCNNode()
-    private var levelGen = LevelGenerator()
+    @ObservationIgnored private var tunkiNode = SCNNode()
+    @ObservationIgnored private var levelGen = LevelGenerator()
     /// Floating pieces made so far on Amazon rivers; every fifth is a dugout canoe, one for every four logs.
-    private var amazonFloaters = 0
-    private var rows: [Int: RowRecord] = [:]
+    @ObservationIgnored private var amazonFloaters = 0
+    @ObservationIgnored private var rows: [Int: RowRecord] = [:]
     
     // Grid & Player State
-    private var playerGridX: Int = 0
-    private var playerGridZ: Int = 0
-    private var playerWorldX: Float = 0.0
-    private var maxZReached: Int = 0
-    private var queuedHop: HopDirection?
+    @ObservationIgnored private var playerGridX: Int = 0
+    @ObservationIgnored private var playerGridZ: Int = 0
+    @ObservationIgnored private var playerWorldX: Float = 0.0
+    @ObservationIgnored private var maxZReached: Int = 0
+    @ObservationIgnored private var queuedHop: HopDirection?
     /// The log the player stands on and which of its tiles (0 at the log's left end).
-    private var ride: (log: MovingEntity, tile: Int)?
+    @ObservationIgnored private var ride: (log: MovingEntity, tile: Int)?
     /// Length of one hop, in seconds.
     private let hopDuration: TimeInterval = 0.13
     /// How high a hop lifts the player at its middle.
@@ -83,10 +85,10 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
     /// The hop under way: where it started and how far into it we are. stepSimulation moves the
     /// player along it every frame, toward the landing tile's live position, and sets the player
     /// exactly on that tile when it ends.
-    private var hop: (from: SIMD3<Float>, elapsed: Float)?
+    @ObservationIgnored private var hop: (from: SIMD3<Float>, elapsed: Float)?
     private var isHopping: Bool { hop != nil }
     /// A hit that came while the player was in the air: the hop lands first, then this plays out.
-    private var pendingHit: (() -> Void)?
+    @ObservationIgnored private var pendingHit: (() -> Void)?
 
     /// A tile a hop can land on. Every row is a grid of one-unit tiles: ground rows have fixed
     /// columns (in a river, a column is open water), and each log carries its own tiles, one per
@@ -97,11 +99,11 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
     }
     
     // Timing & the condor that takes players who fall behind
-    private var lastUpdateTime: TimeInterval?
-    private var condorAttacking: Bool = false
+    @ObservationIgnored private var lastUpdateTime: TimeInterval?
+    @ObservationIgnored private var condorAttacking: Bool = false
     /// The row the camera frames. It creeps forward on its own during a run and jumps ahead with the
     /// player's furthest row, so the player has to keep moving.
-    private var scrollZ: Float = 0
+    @ObservationIgnored private var scrollZ: Float = 0
     /// Rows the player may fall behind the camera before the condor takes them.
     private static let condorReach: Float = 3
     /// The camera's own pace in rows a second: a player who stands still is taken after seven seconds.
