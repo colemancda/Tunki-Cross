@@ -134,5 +134,61 @@
       "backLeftLeg": "back_left_leg",
       "backRightLeg": "back_right_leg"
     }
+  },
+  "sheep": {
+    "parts": {
+      "head": "head",
+      "tail": "tail",
+      "frontLeftLeg": "front_left_leg",
+      "frontRightLeg": "front_right_leg",
+      "backLeftLeg": "back_left_leg",
+      "backRightLeg": "back_right_leg"
+    }
+  },
+  "vulture": {
+    "parts": {
+      "head": "head",
+      "tail": "tail",
+      "leftWing": "left_wing",
+      "rightWing": "right_wing",
+      "leftLeg": "left_leg",
+      "rightLeg": "right_leg"
+    }
+  },
+  "green_parrot": {
+    "parts": {
+      "head": "head",
+      "tail": "tail",
+      "leftWing": "left_wing",
+      "rightWing": "right_wing"
+    }
+  },
+  "humboldt_penguin": {
+    "parts": {
+      "head": "head",
+      "leftWing": "left_flipper",
+      "rightWing": "right_flipper",
+      "leftLeg": "left_foot",
+      "rightLeg": "right_foot"
+    }
+  },
+  "anuje": {
+    "parts": {
+      "head": "head",
+      "tail": "tail",
+      "frontLeftLeg": "front_left_leg",
+      "frontRightLeg": "front_right_leg",
+      "backLeftLeg": "back_left_leg",
+      "backRightLeg": "back_right_leg"
+    }
+  },
+  "cuy": {
+    "parts": {
+      "head": "head",
+      "frontLeftLeg": "front_left_leg",
+      "frontRightLeg": "front_right_leg",
+      "backLeftLeg": "back_left_leg",
+      "backRightLeg": "back_right_leg"
+    }
   }
 }
