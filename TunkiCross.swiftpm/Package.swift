@@ -32,7 +32,7 @@ let package = Package(
         .executableTarget(
             name: "AppModule",
             path: ".",
-            exclude: ["README.md", "Info-additions.plist"],
+            exclude: ["README.md", "Info-additions.plist", "TunkiCross.entitlements"],
             resources: [
                 .process("Resources")
             ]
