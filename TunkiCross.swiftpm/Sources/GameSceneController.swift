@@ -336,9 +336,19 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         
         switch lane {
         case .safeGrass(let trees, let coinXs, let walk):
-            for tx in trees {
+            // Trees in neighbouring tiles grow together into one big tree across both; a lone tree
+            // gets a random height. Every tile under a tree still blocks on its own.
+            for (x, tiles) in Self.treeClumps(trees) {
                 let tree = factory.makeTree()
-                tree.position = SCNVector3(Float(tx), 0, 0)
+                if tiles == 2 {
+                    tree.position = SCNVector3(Float(x) + 0.5, 0, 0)
+                    // Short enough that a player one row behind it stays in view.
+                    tree.scale = SCNVector3(1.85, 1.6, 1.1)
+                } else {
+                    tree.position = SCNVector3(Float(x), 0, 0)
+                    tree.scale = SCNVector3(1, Float.random(in: 1.15...1.6), 1)
+                }
+                tree.eulerAngles.y = Bool.random() ? 0 : .pi
                 rowNode.addChildNode(tree)
             }
             addCoins(coinXs, to: record)
@@ -409,6 +419,19 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         
         scene.rootNode.addChildNode(rowNode)
         rows[z] = record
+    }
+    
+    /// Splits a row's tree tiles into trees: each pair of neighbouring tiles from the left is one
+    /// two-tile tree, and what is left over stands alone. Returns each tree's leftmost tile and width.
+    private static func treeClumps(_ tiles: Set<Int>) -> [(x: Int, tiles: Int)] {
+        var clumps: [(x: Int, tiles: Int)] = []
+        var x = tiles.min() ?? 0
+        while let next = tiles.filter({ $0 >= x }).min() {
+            let pair = tiles.contains(next + 1)
+            clumps.append((next, pair ? 2 : 1))
+            x = next + (pair ? 2 : 1)
+        }
+        return clumps
     }
     
     private func addCoins(_ coinXs: Set<Int>, to record: RowRecord) {
