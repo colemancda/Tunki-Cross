@@ -113,7 +113,7 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
     
     // Camera: fixed isometric offset from the point it looks at; the look point sits ahead of and
     // left of the player so the Tunki lands centred in the lower part of the screen.
-    private static let cameraOffset = SCNVector3(7.5, 11.5, 8.5)
+    private static let cameraOffset = SIMD3<Float>(7.5, 11.5, 8.5)
     private static let lookAhead = (x: Float(-1.0), z: Float(-2.2))
     /// Half the screen width in world units: about eight tiles across, close in like Crossy Road.
     /// The camera follows the player sideways to keep the lane edges in view.
@@ -326,7 +326,7 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         }
         
         // The arc itself is moved by stepSimulation (advanceHop); the parts flap and tuck here.
-        tunkiNode.eulerAngles.y = yaw
+        tunkiNode.simdEulerAngles.y = yaw
         PartAnimator.hop(tunkiNode, duration: hopDuration)
         let start = tunkiNode.position
         hop = (SIMD3(Float(start.x), Float(start.y), Float(start.z)), 0)
@@ -676,7 +676,7 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         let crossing = running >= 0 && running * TrainSchedule.speed <= travel
         if crossing {
             train.x = schedule.direction * (running * TrainSchedule.speed - travel / 2)
-            train.node.position.x = train.x
+            train.node.simdPosition.x = train.x
         }
         train.node.isHidden = !crossing
         // The crossing bell rings once as the signals start, if the player is close enough to hear it.
@@ -768,7 +768,7 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
             record.walkDirection = -record.walkDirection
             record.walkTurnLeft = Self.walkTurnTime
         }
-        walker.node.position.x = walker.x
+        walker.node.simdPosition.x = walker.x
     }
 
     private func stepSimulation(time: TimeInterval) {
@@ -786,12 +786,12 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
             case .dirtRoad(let dir, let speed, _):
                 for v in record.vehicles {
                     v.x = Self.wrapped(v.x + dir * speed * dt)
-                    v.node.position.x = v.x
+                    v.node.simdPosition.x = v.x
                 }
             case .mountainRiver(let dir, let speed, _):
                 for l in record.logs {
                     l.x = Self.wrapped(l.x + dir * speed * dt)
-                    l.node.position.x = l.x
+                    l.node.simdPosition.x = l.x
                 }
             case .railway(let schedule):
                 record.clock += dt
@@ -824,11 +824,12 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         
         // Smooth camera follow
         let target = Self.cameraPosition(lookingAtX: playerWorldX * Self.followX, z: -scrollZ)
-        let targetCamZ = target.z
-        let targetCamX = target.x
-        cameraNode.position.z += (targetCamZ - cameraNode.position.z) * min(1.0, dt * 6.0)
-        cameraNode.position.x += (targetCamX - cameraNode.position.x) * min(1.0, dt * 5.0)
-        lightFollowNode.position = SCNVector3(cameraNode.position.x - Self.cameraOffset.x, 0, cameraNode.position.z - Self.cameraOffset.z)
+        let targetCamZ = Float(target.z)
+        let targetCamX = Float(target.x)
+        let camera = cameraNode.simdPosition
+        cameraNode.simdPosition.z += (targetCamZ - camera.z) * min(1.0, dt * 6.0)
+        cameraNode.simdPosition.x += (targetCamX - camera.x) * min(1.0, dt * 5.0)
+        lightFollowNode.simdPosition = SIMD3(cameraNode.simdPosition.x - Self.cameraOffset.x, 0, cameraNode.simdPosition.z - Self.cameraOffset.z)
         
         // Check current row collisions & river physics
         guard pendingHit == nil, let currentRow = rows[playerGridZ] else { return }
@@ -978,11 +979,11 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         scene.rootNode.addChildNode(holder)
         
         func press(to height: CGFloat, spread: CGFloat, smear: CGFloat, over duration: TimeInterval) -> SCNAction {
-            let start = holder.scale
-            let end = SCNVector3(Float(spread + smear), Float(height), Float(spread))
+            let start = holder.simdScale
+            let end = SIMD3(Float(spread + smear), Float(height), Float(spread))
             let action = SCNAction.customAction(duration: duration) { node, elapsed in
                 let t = Float(elapsed / CGFloat(duration))
-                node.scale = SCNVector3(start.x + (end.x - start.x) * t, start.y + (end.y - start.y) * t, start.z + (end.z - start.z) * t)
+                node.simdScale = start + (end - start) * t
             }
             return action
         }
@@ -1006,7 +1007,7 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
     /// `side` is the way it falls along X, ±1.
     private func knockOver(toward side: Float) {
         // The model position, as in flattenPlayer.
-        let live = tunkiNode.position
+        let live = tunkiNode.simdPosition
         let halfWidth: Float = 0.28
         tunkiNode.removeAllActions()
         tunkiNode.removeFromParentNode()
@@ -1037,7 +1038,7 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
     /// Fell in the water: the player drops in up to its middle and bobs there, while drops fly out
     /// around it and two ripples spread on the surface.
     private func sinkPlayer() {
-        let at = tunkiNode.presentation.position
+        let at = tunkiNode.presentation.simdPosition
         let surface: Float = -0.17  // top of the river strip
         let plunge = SCNAction.move(to: SCNVector3(at.x, -0.5, at.z), duration: 0.22)
         plunge.timingMode = .easeIn
@@ -1048,14 +1049,14 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         tunkiNode.runAction(.sequence([plunge, rise, .repeatForever(bob)]))
         tunkiNode.runAction(.rotateBy(x: 0.18, y: 0, z: 0.12, duration: 0.3))
 
-        splash(at: SCNVector3(at.x, surface, at.z), drops: 22, speed: 1.0)
+        splash(at: SIMD3(at.x, surface, at.z), drops: 22, speed: 1.0)
         scene.rootNode.runAction(.sequence([.wait(duration: 0.16), .run { [weak self] _ in
-            Task { @MainActor in self?.splash(at: SCNVector3(at.x, surface, at.z), drops: 10, speed: 0.6) }
+            Task { @MainActor in self?.splash(at: SIMD3(at.x, surface, at.z), drops: 10, speed: 0.6) }
         }]))
         for (delay, size) in [(0.0, 1.5), (0.22, 1.1)] {
             let ring = SCNNode(geometry: SCNTube(innerRadius: 0.36, outerRadius: 0.44, height: 0.02))
             ring.geometry?.materials = [VoxelAssetFactory.shared.material(hex: 0xE1F5FE)]
-            ring.position = SCNVector3(at.x, surface + 0.01, at.z)
+            ring.simdPosition = SIMD3(at.x, surface + 0.01, at.z)
             ring.scale = SCNVector3(0.4, 1, 0.4)
             ring.opacity = 0
             scene.rootNode.addChildNode(ring)
@@ -1071,7 +1072,7 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
     }
 
     /// Water drops thrown up from `origin` that fall back and vanish at the surface.
-    private func splash(at origin: SCNVector3, drops: Int, speed: Float) {
+    private func splash(at origin: SIMD3<Float>, drops: Int, speed: Float) {
         let colors: [UInt32] = [0xFFFFFF, 0xB3E5FC, 0x81D4FA, 0x4FC3F7]
         let gravity: Float = 9.8
         for _ in 0..<drops {
@@ -1081,14 +1082,14 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
             let angle = Float.random(in: 0..<(2 * .pi))
             let out = Float.random(in: 0.5...1.6) * speed
             let up = Float.random(in: 2.2...3.6) * speed
-            let start = SCNVector3(origin.x + cos(angle) * 0.18, origin.y, origin.z + sin(angle) * 0.18)
+            let start = SIMD3(origin.x + cos(angle) * 0.18, origin.y, origin.z + sin(angle) * 0.18)
             let flight = TimeInterval(2 * up / gravity)
-            drop.position = start
+            drop.simdPosition = start
             drop.eulerAngles = SCNVector3(Float.random(in: 0...1), Float.random(in: 0...1), 0)
             scene.rootNode.addChildNode(drop)
             let arc = SCNAction.customAction(duration: flight) { node, elapsed in
                 let t = Float(elapsed)
-                node.position = SCNVector3(start.x + cos(angle) * out * t,
+                node.simdPosition = SIMD3(start.x + cos(angle) * out * t,
                                            start.y + up * t - gravity * t * t / 2,
                                            start.z + sin(angle) * out * t)
             }
