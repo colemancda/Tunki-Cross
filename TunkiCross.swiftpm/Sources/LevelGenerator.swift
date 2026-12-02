@@ -13,6 +13,10 @@ struct LevelGenerator {
     }
     
     mutating func generateRow(z: Int) -> LaneType {
+        if DebugOptions.featureTest && (4...7).contains(z) {
+            return z <= 5 ? makePasture(difficulty: 0) : makeIncaStone(z: z)
+        }
+        
         // Starting safe zone
         if z <= 3 {
             var trees = Set<Int>()
@@ -57,6 +61,11 @@ struct LevelGenerator {
     }
     
     private mutating func makeSafeGrass(z: Int) -> LaneType {
+        // Some grass rows past the opening are open pastures with a llama walking across.
+        if z >= 8 && Int.random(in: 0..<100) < 22 {
+            return makePasture(difficulty: min(Float(z) / 140.0, 1.0))
+        }
+        
         var trees = Set<Int>()
         var coins = Set<Int>()
         
@@ -79,6 +88,21 @@ struct LevelGenerator {
         
         previousSafeOpenTiles = Set(-Self.halfWidth...Self.halfWidth).subtracting(trees)
         return .safeGrass(trees: trees, coins: coins)
+    }
+    
+    private mutating func makePasture(difficulty: Float) -> LaneType {
+        var coins = Set<Int>()
+        for x in -Self.halfWidth...Self.halfWidth where Int.random(in: 0..<100) < 8 {
+            coins.insert(x)
+        }
+        let llama = LlamaWalk(
+            direction: Bool.random() ? 1.0 : -1.0,
+            speed: Float.random(in: 1.3...2.0) + difficulty * 1.2,
+            // Start inside the play area so the llama is on screen when the row appears.
+            startX: Float.random(in: -5...5)
+        )
+        previousSafeOpenTiles = Set(-Self.halfWidth...Self.halfWidth)
+        return .safeGrass(trees: [], coins: coins, llama: llama)
     }
     
     private mutating func makeIncaStone(z: Int) -> LaneType {
