@@ -471,12 +471,12 @@ final class VoxelAssetFactory {
         return n
     }
 
-    func makeVehicle(_ kind: VehicleKind, direction: Float) -> SCNNode {
+    func makeVehicle(_ kind: VehicleKind, direction: Float, taxiWagons: Bool = true) -> SCNNode {
         switch kind {
         case .mototaxi: return makeMototaxi(direction: direction)
         case .combi: return makeCombi(direction: direction)
         case .pickup: return makePickup(direction: direction)
-        case .stationWagon: return makeStationWagon(direction: direction)
+        case .stationWagon: return makeStationWagon(direction: direction, taxi: taxiWagons)
         }
     }
 
@@ -569,8 +569,9 @@ final class VoxelAssetFactory {
     /// Station wagon paint: taxi yellow (the model's own) or white.
     private static let wagonPaints: [UInt32] = [0xF5C400, 0xF2F2F2]
 
-    func makeStationWagon(direction: Float) -> SCNNode {
-        let paint = Int.random(in: 0..<Self.wagonPaints.count)
+    /// A station wagon in a random paint, or always white without `taxi`.
+    func makeStationWagon(direction: Float, taxi: Bool = true) -> SCNNode {
+        let paint = taxi ? Int.random(in: 0..<Self.wagonPaints.count) : 1
         let (riders, key) = Self.riders(in: Self.wagonSeats)
         let colors = paint > 0 ? ["Recolorable_taxi_yellow_enamel": Self.wagonPaints[paint]] : [:]
         let n = node(named: "station_wagon", variant: "\(paint)-\(key)", riders: riders, colors: colors) {
