@@ -43,12 +43,15 @@ final class VoxelAssetFactory {
             return cached.clone()
         }
         
-        if let url = Bundle.module.url(forResource: name, withExtension: "usdz", subdirectory: "Models") ??
-                     Bundle.module.url(forResource: name, withExtension: "usdz"),
+        if let url = Bundle.main.url(forResource: name, withExtension: "usdz", subdirectory: "Models") ??
+                     Bundle.main.url(forResource: name, withExtension: "usdz"),
            let scene = try? SCNScene(url: url, options: nil) {
             let wrapper = SCNNode()
             for child in scene.rootNode.childNodes {
                 wrapper.addChildNode(child.clone())
+            }
+            if let fit = Self.modelFits[name] {
+                normalize(wrapper, fit: fit)
             }
             templateCache[name] = wrapper
             return wrapper.clone()
@@ -59,6 +62,54 @@ final class VoxelAssetFactory {
         return built.clone()
     }
     
+    /// How a model is placed on the grid: turned to face the game's forward direction and scaled so
+    /// one axis spans `size` tiles. Models are used as generated, so this lives here, not in the files.
+    private struct ModelFit {
+        enum Axis { case x, y, z, footprint }
+        var axis: Axis
+        var size: Float
+        /// Extra scale across lanes (Z) so wide vehicles stay within one lane.
+        var laneSquash: Float = 1
+        /// Generated models face +Z; characters face -Z and vehicles +X in the game.
+        var yaw: Float = .pi
+    }
+
+    private static let modelFits: [String: ModelFit] = [
+        "tunki_male": ModelFit(axis: .y, size: 0.95),
+        "tunki_female": ModelFit(axis: .y, size: 0.9),
+        "spectacled_bear": ModelFit(axis: .footprint, size: 0.92),
+        "capybara": ModelFit(axis: .footprint, size: 0.88),
+        "condor": ModelFit(axis: .x, size: 2.4),
+        "mototaxi_blue": ModelFit(axis: .x, size: 1.8, laneSquash: 0.66),
+        "combi_bus": ModelFit(axis: .x, size: 2.7, laneSquash: 0.66),
+        "passenger_man": ModelFit(axis: .y, size: 0.62),
+        "passenger_woman": ModelFit(axis: .y, size: 0.62),
+    ]
+
+    /// Re-parents the model under a holder that turns, scales and grounds it (bottom-center at origin).
+    private func normalize(_ wrapper: SCNNode, fit: ModelFit) {
+        let holder = SCNNode()
+        for child in wrapper.childNodes {
+            child.removeFromParentNode()
+            holder.addChildNode(child)
+        }
+        holder.eulerAngles = SCNVector3(0, fit.yaw, 0)
+        wrapper.addChildNode(holder)
+        var (mn, mx) = wrapper.boundingBox
+        let extent: Float
+        switch fit.axis {
+        case .x: extent = Float(mx.x - mn.x)
+        case .y: extent = Float(mx.y - mn.y)
+        case .z: extent = Float(mx.z - mn.z)
+        case .footprint: extent = max(Float(mx.x - mn.x), Float(mx.z - mn.z))
+        }
+        guard extent > 0 else { return }
+        let s = fit.size / extent
+        holder.scale = SCNVector3(s, s, s * fit.laneSquash)
+        (mn, mx) = wrapper.boundingBox
+        holder.position = SCNVector3(-(mn.x + mx.x) / 2, -mn.y, -(mn.z + mx.z) / 2)
+    }
+
     // MARK: - Character & Hazard Builders
     
     func makeTunki() -> SCNNode {
