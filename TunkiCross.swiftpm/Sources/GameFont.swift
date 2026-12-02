@@ -1,5 +1,9 @@
 import SwiftUI
+#if canImport(CoreText)
 import CoreText
+#else
+import CFontConfig
+#endif
 
 /// Tunki Blocks, the game's chunky all-caps pixel font (Resources/Fonts/TunkiBlocks.ttf, built by
 /// Tools/make_font.py), and the colors it is drawn in, taken from the logo.
@@ -11,10 +15,15 @@ enum GameFont {
     static let outline = Color(red: 0.125, green: 0.19, blue: 0.19)
 
     private static let registered: Bool = {
-        guard let url = Bundle.main.url(forResource: "TunkiBlocks", withExtension: "ttf") else { return false }
+        guard let url = Bundle.game.url(forResource: "TunkiBlocks", withExtension: "ttf") else { return false }
+        #if canImport(CoreText)
         // Already registered (e.g. a second scene) is fine too.
         CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
         return true
+        #else
+        // Fontconfig finds fonts for Cacao's text, so the game's font is added to its fonts for this process.
+        return FcConfigAppFontAddFile(nil, url.path) == FcTrue
+        #endif
     }()
 
     /// The font at `size` points, or a heavy rounded system font if the file is missing.
