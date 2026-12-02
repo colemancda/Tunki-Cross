@@ -3,7 +3,9 @@ import Foundation
 struct LevelGenerator {
     static let halfWidth = 6 // Playable X range: -6...6
     /// Traffic and logs loop over -laneHalfSpan...laneHalfSpan, wide enough to wrap off-screen on wide displays.
-    static let laneHalfSpan: Float = 18
+    static let laneHalfSpan: Float = 24
+    /// Rows are drawn out to here either side, past the loop, so the ground never ends on screen.
+    static let worldHalfWidth: Float = 34
     /// The level being played; it decides the mix of rows.
     var level: GameLevel = .andes
     private var previousRiverDirection: Float = 1.0
@@ -180,7 +182,8 @@ struct LevelGenerator {
         previousRiverDirection = dir
         
         let speed = Float.random(in: 1.8...3.0) + difficulty * 2.0
-        let count = Int.random(in: 5...6)
+        // Five or six floating pieces for every 36 tiles of loop.
+        let count = Int.random(in: 5...6) * Int(2 * Self.laneHalfSpan) / 36
         let spacing: Float = 2 * Self.laneHalfSpan / Float(count)
         let offset = Float.random(in: 0..<spacing)
         
