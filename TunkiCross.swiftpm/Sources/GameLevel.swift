@@ -54,7 +54,13 @@ enum GameLevel: String, CaseIterable, Identifiable {
     }
 
     /// The soundtrack looping while the level is picked or played, a file in Resources/Sounds.
-    var music: String? { self == .andes ? "music_andes" : nil }
+    var music: String? {
+        switch self {
+        case .andes: return "music_andes"
+        case .coastalDesert: return "music_desert"
+        case .amazon, .titicaca, .cusco: return nil
+        }
+    }
 
     /// The animals that cross the open rows.
     enum Walker {
