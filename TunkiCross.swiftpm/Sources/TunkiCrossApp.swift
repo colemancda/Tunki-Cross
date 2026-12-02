@@ -78,17 +78,15 @@ struct ContentView: View {
                 .padding(.horizontal, 24)
                 .padding(.top, 16)
                 
-                Spacer()
-                
+                // The logo sits at the top of the title screen, clear of the player below.
                 if controller.gameState == .ready {
-                    VStack(spacing: 8) {
+                    Group {
                         if let logo = Self.logo {
                             logo
                                 .resizable()
                                 .interpolation(.high)
                                 .aspectRatio(contentMode: .fit)
-                                .frame(maxWidth: 340)
-                                .padding(.horizontal, 24)
+                                .frame(maxWidth: 300)
                                 .shadow(color: .black.opacity(0.35), radius: 3, x: 0, y: 3)
                                 .accessibilityLabel("Tunki Cross")
                         } else {
@@ -97,6 +95,14 @@ struct ContentView: View {
                                 .foregroundColor(.orange)
                                 .shadow(color: .black, radius: 2, x: 2, y: 2)
                         }
+                    }
+                    .padding(.horizontal, 24)
+                }
+                
+                Spacer()
+                
+                if controller.gameState == .ready {
+                    VStack(spacing: 8) {
                         picker(controller.level.displayName, systemImage: "map.fill", previousKey: "z", nextKey: "c") { step in
                             controller.selectLevel(controller.level.cycled(by: step))
                         }
