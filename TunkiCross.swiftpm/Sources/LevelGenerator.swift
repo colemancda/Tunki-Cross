@@ -1,11 +1,11 @@
 import Foundation
 
 struct LevelGenerator {
-    static let halfWidth = 6 // Playable X range: -6...6
+    static let halfWidth = 12 // Playable X range: -12...12
     /// Traffic and logs loop over -laneHalfSpan...laneHalfSpan, wide enough to wrap off-screen on wide displays.
-    static let laneHalfSpan: Float = 24
+    static let laneHalfSpan: Float = 30
     /// Rows are drawn out to here either side, past the loop, so the ground never ends on screen.
-    static let worldHalfWidth: Float = 34
+    static let worldHalfWidth: Float = 40
     /// The level being played; it decides the mix of rows.
     var level: GameLevel = .andes
     private var previousRiverDirection: Float = 1.0
@@ -100,7 +100,7 @@ struct LevelGenerator {
             direction: Bool.random() ? 1.0 : -1.0,
             speed: Float.random(in: 1.3...2.0) + difficulty * 1.2,
             // Start inside the play area so the llama is on screen when the row appears.
-            startX: Float.random(in: -5...5)
+            startX: Float.random(in: -Float(Self.halfWidth - 1)...Float(Self.halfWidth - 1))
         )
         previousSafeOpenTiles = Set(-Self.halfWidth...Self.halfWidth)
         return .safeGrass(trees: [], coins: coins, llama: llama)
