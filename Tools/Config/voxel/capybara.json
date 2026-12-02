@@ -1,0 +1,4 @@
+{"name":"capybara","voxel":0.041667,"shell":0.4,"yaw":180,"fit":{"axis":"max","size":0.88},
+ "palette":["955724","A15E28","764731","5F3720","1A1A1A"],
+ "palette_display":["C27A3A","CF8743","7E4B37","5A3424","1A1A1A"],
+ "parts":[{"type":"legs","y_max":0.28}]}
