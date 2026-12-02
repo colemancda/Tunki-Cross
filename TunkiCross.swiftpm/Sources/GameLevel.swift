@@ -36,6 +36,18 @@ enum GameLevel: String, CaseIterable, Identifiable {
         var mergesNeighbours: Bool { self == .cloudForestTree || self == .jungleTree }
     }
 
+    /// The vehicles on the level's roads: no combis in the jungle, no mototaxis in Cusco.
+    var vehicles: [VehicleKind] {
+        switch self {
+        case .amazon: return [.mototaxi, .pickup, .stationWagon]
+        case .cusco: return [.combi, .pickup, .stationWagon]
+        case .andes, .coastalDesert, .titicaca: return VehicleKind.allCases
+        }
+    }
+
+    /// Whether station wagons may come in taxi yellow; in the jungle they are all white.
+    var taxiWagons: Bool { self != .amazon }
+
     var scenery: Scenery {
         switch self {
         case .andes: return .cloudForestTree
