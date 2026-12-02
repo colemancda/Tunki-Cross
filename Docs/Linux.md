@@ -11,15 +11,20 @@ The window, input and GPU go through SDL3, and text is drawn with Cairo and font
   Swift Playgrounds keep using `TunkiCross.swiftpm` and `TunkiCross.xcodeproj`.
 - `Sources/Linux` has what Linux needs in place of Apple frameworks:
   - `SceneSurface.swift` shows the offscreen SceneKit frames in Cacao.
-  - `LinuxStandIns.swift` has `PlatformColor`, a silent `AVAudioPlayer` and `Bundle.game`.
+  - `LinuxStandIns.swift` has `PlatformColor` and `Bundle.game`.
+  - `LinuxAudioPlayer.swift` is an `AVAudioPlayer` on an SDL_mixer track, so `SoundPlayer` plays the same way.
   - `LinuxGameCenter.swift` is a Game Center that is never signed in.
   - `SceneKitAdditions.swift` adds the SceneKit calls swift-scene doesn't have yet.
+- `Resources/Linux/Sounds` has Ogg Vorbis copies of the game's sounds, because SDL_mixer can't read AAC. The m4a
+  files are left out of the Linux build. After changing a sound, run `Tools/Linux/convert_sounds.sh` (its header
+  says how to run it through Docker).
 - In the shared sources, the Apple-only parts are behind `#if canImport(...)`: GameKit, AVFoundation, GameController,
   CoreText and UIKit. `GameView` shows the scene through `SceneSurface` on Linux.
 
 ## Build and run
 
-On Linux with Swift 6 (the Docker image uses 6.4), SDL3, Cairo and fontconfig (see `Tools/Linux/Dockerfile` for the packages):
+On Linux with Swift 6 (the Docker image uses 6.4), SDL 3.4, SDL3_mixer 3.2, Cairo and fontconfig. Debian 13 has
+neither SDL version, so `Tools/Linux/Dockerfile` builds both from source; it also lists the other packages:
 
 ```bash
 swift build
@@ -38,6 +43,9 @@ docker build -t tunkicross-linux Tools/Linux
 ```bash
 docker run --rm -v "$PWD":/src -w /src tunkicross-linux swift build
 ```
+
+Without a sound card, `SDL_AUDIO_DRIVER=disk` makes SDL write what it plays to `sdlaudio.raw` in the working
+directory (16-bit stereo).
 
 To see a frame without a display, Cacao saves a screenshot after a delay and quits:
 
@@ -60,7 +68,7 @@ The archive contains:
 
 - the stripped binary, with the Swift runtime linked in;
 - the resources bundle;
-- `libSDL3` in `lib/`, found through an `$ORIGIN` rpath.
+- `libSDL3` and `libSDL3_mixer` in `lib/`, found through an `$ORIGIN` rpath.
 
 The machine still has to provide glibc, libstdc++, Cairo, fontconfig, the GPU driver and the display server. For
 x86_64, add `--platform linux/amd64` to both Docker commands.
@@ -71,7 +79,6 @@ x86_64, add `--platform linux/amd64` to both Docker commands.
   swift-scene follows OpenUSD and stands Z-up stages up, so `VoxelAssetFactory.loadModel` turns them back on Linux.
 - **Keys.** The arrows and Return work. Space and the letter keys (WASD, Z/C, Q/E, G, M) don't reach the game yet:
   Cacao's SDL host only sends a plain character as text input, which is off unless a text field has focus.
-- **Sound.** The game is silent; `AVAudioPlayer` is a stand-in that does nothing.
 - **Controllers and Game Center.** Neither is available. The leaderboard button stays hidden.
 - **Performance.** `flattenedClone()` is a plain clone, so each piece of the scenery is its own draw call.
 
@@ -79,7 +86,6 @@ x86_64, add `--platform linux/amd64` to both Docker commands.
 
 - Cacao: send plain character keys as key presses when no text field has focus, so space and the letter shortcuts
   work.
-- Sound through SDL3_mixer, with the `.m4a` files converted to `.ogg`.
 - Gamepads through SDL3's gamepad API, feeding `InputRouter`.
 - Upstream `Sources/Linux/SceneKitAdditions.swift` to swift-scene: `flattenedClone`, `convertVector(_:to:)`,
   `presentation`, `currentViewport` and `SCNBox.chamferSegmentCount`.
