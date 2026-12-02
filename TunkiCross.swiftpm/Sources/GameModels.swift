@@ -47,6 +47,8 @@ enum LossReason: Equatable {
     case llamaKick
     case jaguarPounce
     case seaLionBump
+    case horseKick
+    case boarCharge
     case trainHit
     
     var title: String {
@@ -58,6 +60,8 @@ enum LossReason: Equatable {
         case .llamaKick: return "KICKED BY A LLAMA!"
         case .jaguarPounce: return "POUNCED ON BY A JAGUAR!"
         case .seaLionBump: return "BOWLED OVER BY A SEA LION!"
+        case .horseKick: return "TRAMPLED BY A PASO HORSE!"
+        case .boarCharge: return "CHARGED BY A WILD BOAR!"
         case .trainHit: return "HIT BY THE TRAIN!"
         }
     }
@@ -106,8 +110,10 @@ struct VehicleSpawn {
     let kind: VehicleKind
 }
 
-/// A llama, jaguar or sea lion (see GameLevel.walker) ambling across an open row; touching it ends the run.
+/// A llama or another of the level's animals (see GameLevel.walkers) ambling across an open row;
+/// touching it ends the run.
 struct LlamaWalk {
+    let walker: GameLevel.Walker
     let direction: Float
     let speed: Float
     let startX: Float
