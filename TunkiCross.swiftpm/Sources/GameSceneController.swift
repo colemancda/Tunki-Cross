@@ -21,6 +21,10 @@ private final class RowRecord {
     var logs: [MovingEntity] = []
     var llama: MovingEntity?
     var coins: [Int: SCNNode] = [:]
+    /// Railway rows: the train (hidden between crossings), the signal lights, and the row's own clock.
+    var train: MovingEntity?
+    var signalLamps: [SCNNode] = []
+    var clock: Float = 0
     
     init(z: Int, lane: LaneType, rootNode: SCNNode) {
         self.z = z
@@ -319,6 +323,9 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         case .mountainRiver:
             groundHex = 0x29B6F6
             groundY = -0.32
+        case .railway:
+            groundHex = 0x6D6259
+            groundY = -0.15
         }
         
         let stripGeom = SCNBox(width: 27, height: 0.3, length: 1.0, chamferRadius: 0)
@@ -377,6 +384,27 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
                 rowNode.addChildNode(lNode)
                 record.logs.append(MovingEntity(node: lNode, x: spawn.startX, width: Float(spawn.length)))
             }
+            
+        case .railway(let schedule):
+            rowNode.addChildNode(factory.makeRailTracks())
+            // A signal just past each edge of the play area, on the near side of the tracks.
+            for side: Float in [-1, 1] {
+                let signal = factory.makeRailSignal()
+                signal.position = SCNVector3(side * (Float(LevelGenerator.halfWidth) + 0.6), 0, 0.42)
+                rowNode.addChildNode(signal)
+                if let lamp = signal.childNode(withName: "lamp", recursively: true), let geometry = lamp.geometry?.copy() as? SCNGeometry {
+                    // Each light gets its own material so rows flash on their own.
+                    geometry.materials = geometry.materials.map { $0.copy() as! SCNMaterial }
+                    lamp.geometry = geometry
+                    record.signalLamps.append(lamp)
+                }
+            }
+            let trainNode = factory.makeTrain(direction: schedule.direction)
+            trainNode.isHidden = true
+            rowNode.addChildNode(trainNode)
+            record.train = MovingEntity(node: trainNode, x: 0, width: TrainSchedule.length)
+            record.clock = schedule.phase
+            updateRailway(record, schedule)
         }
         
         scene.rootNode.addChildNode(rowNode)
@@ -418,6 +446,25 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         if camera.orthographicScale != scale { camera.orthographicScale = scale }
     }
     
+    /// Where the row is in its train cycle: the signal flashes for `TrainSchedule.warning` seconds,
+    /// then the train runs the length of the lane loop and hides until the next cycle.
+    private func updateRailway(_ record: RowRecord, _ schedule: TrainSchedule) {
+        guard let train = record.train else { return }
+        let cycle = record.clock.truncatingRemainder(dividingBy: schedule.period)
+        let running = cycle - TrainSchedule.warning
+        let travel = 2 * LevelGenerator.laneHalfSpan + TrainSchedule.length
+        let crossing = running >= 0 && running * TrainSchedule.speed <= travel
+        if crossing {
+            train.x = schedule.direction * (running * TrainSchedule.speed - travel / 2)
+            train.node.position.x = train.x
+        }
+        train.node.isHidden = !crossing
+        let lit = (running < 0 || crossing) && Int(record.clock * 6) % 2 == 0
+        for lamp in record.signalLamps {
+            lamp.geometry?.firstMaterial?.emission.contents = lit ? PlatformColor.red : PlatformColor.black
+        }
+    }
+    
     /// Camera position that frames a player standing at (x, z).
     private static func cameraPosition(lookingAtX x: Float, z: Float) -> SCNVector3 {
         SCNVector3(x + lookAhead.x + cameraOffset.x, cameraOffset.y, z + lookAhead.z + cameraOffset.z)
@@ -453,6 +500,9 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
                     l.x = Self.wrapped(l.x + dir * speed * dt)
                     l.node.position.x = l.x
                 }
+            case .railway(let schedule):
+                record.clock += dt
+                updateRailway(record, schedule)
             case .safeGrass(_, _, let walk?):
                 if let llama = record.llama {
                     llama.x = Self.wrapped(llama.x + walk.direction * walk.speed * dt)
@@ -526,12 +576,20 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
                     triggerGameOver(.drowned)
                 }
             }
-            
+
+        case .railway(let schedule):
+            if let train = currentRow.train, !train.node.isHidden,
+               abs(playerWorldX - train.x) < train.width * 0.5 + 0.25 {
+                flattenPlayer(alongX: schedule.direction)
+                triggerGameOver(.trainHit)
+                return
+            }
+
         default:
             break
         }
     }
-    
+
     // MARK: - Andean Condor Idle / Backtrack Penalty
     
     private func triggerCondorAttack() {
