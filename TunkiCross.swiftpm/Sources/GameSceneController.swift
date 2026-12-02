@@ -55,6 +55,8 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
     private let lightFollowNode = SCNNode()
     private var tunkiNode = SCNNode()
     private var levelGen = LevelGenerator()
+    /// Floating pieces made so far on Amazon rivers; every fifth is a dugout canoe, one for every four logs.
+    private var amazonFloaters = 0
     private var rows: [Int: RowRecord] = [:]
     
     // Grid & Player State
@@ -484,7 +486,7 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
             for bx in boulders {
                 // Runs of two or more blocked tiles become Inca wall; a lone blocked tile stays a boulder.
                 let inRun = boulders.contains(bx - 1) || boulders.contains(bx + 1)
-                let obstacle = inRun ? factory.makeIncaWall() : factory.makeBoulder()
+                let obstacle = inRun ? factory.makeIncaWall() : factory.makeBoulder(sandstone: level == .coastalDesert)
                 obstacle.position = SCNVector3(Float(bx), 0, 0)
                 rowNode.addChildNode(obstacle)
             }
@@ -504,15 +506,28 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
             }
             
         case .mountainRiver(let dir, _, let spawns):
-            // Lake Titicaca is crossed on totora reed boats, sailing bow first; elsewhere on logs.
+            // Lake Titicaca is crossed on totora reed boats, sailing bow first; the Amazon on logs with
+            // the odd dugout canoe among them; elsewhere on logs.
             for spawn in spawns {
-                let lNode = level == .titicaca
-                    ? factory.makeReedBoat(length: spawn.length, direction: dir)
-                    : factory.makeLog(length: spawn.length)
+                let lNode: SCNNode
+                var top = VoxelAssetFactory.floatingDeck
+                switch level {
+                case .titicaca:
+                    lNode = factory.makeReedBoat(length: spawn.length, direction: dir)
+                case .amazon:
+                    amazonFloaters += 1
+                    if amazonFloaters % 5 == 0 {
+                        lNode = factory.makeDugoutCanoe(length: spawn.length, direction: dir)
+                        top = VoxelAssetFactory.canoeFloor
+                    } else {
+                        lNode = factory.makeLog(length: spawn.length)
+                    }
+                default:
+                    lNode = factory.makeLog(length: spawn.length)
+                }
                 lNode.position = SCNVector3(spawn.startX, 0, 0)
                 rowNode.addChildNode(lNode)
-                record.logs.append(MovingEntity(node: lNode, x: spawn.startX, width: Float(spawn.length),
-                                                top: VoxelAssetFactory.floatingDeck))
+                record.logs.append(MovingEntity(node: lNode, x: spawn.startX, width: Float(spawn.length), top: top))
             }
             
         case .railway(let schedule):
