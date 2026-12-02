@@ -3,9 +3,13 @@ import SceneKit
 
 @main
 struct TunkiCrossApp: App {
+    // Made once here: a view's `@State` builds its value again each time the view is recreated.
+    @State private var controller = GameSceneController()
+    @State private var inputRouter = InputRouter()
+
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            ContentView(controller: controller, inputRouter: inputRouter)
                 #if os(macOS)
                 .frame(minWidth: 480, minHeight: 600)
                 #endif
@@ -31,10 +35,10 @@ struct ContentView: View {
         #endif
     }
 
-    @StateObject private var controller = GameSceneController()
-    @StateObject private var inputRouter = InputRouter()
-    @ObservedObject private var gameCenter = GameCenter.shared
-    @ObservedObject private var sound = SoundPlayer.shared
+    let controller: GameSceneController
+    let inputRouter: InputRouter
+    private let gameCenter = GameCenter.shared
+    private let sound = SoundPlayer.shared
     /// The menu button the keyboard or a controller has picked; Space, Return or A presses it.
     @State private var selection: MenuItem = .play
     /// The menu button the Apple TV focus engine has picked (the Siri Remote and controllers move it).
@@ -210,7 +214,7 @@ struct ContentView: View {
         #if os(tvOS)
         .defaultFocus($focus, .play)
         #endif
-        .onReceive(controller.$gameState) { state in
+        .onChange(of: controller.gameState, initial: true) { _, state in
             // Each menu opens with its main button picked.
             let first: MenuItem? = switch state {
             case .ready: .play
