@@ -130,6 +130,39 @@ for ob in built:
 for mat in bpy.data.materials:
     mat.use_backface_culling = True
 
+# Some closed pieces come inside out (every face wound inward: the male bird's crest, body shell and
+# wing shells), so from outside only their far side shows and they look like holes. A closed piece
+# encloses a negative volume when its faces are wound inward; those pieces are turned out. This runs
+# on the built meshes so mirrored groups are judged as they will be drawn.
+inside_out = 0
+for ob in built:
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    bm.faces.ensure_lookup_table()
+    seen = set()
+    for start in bm.faces:
+        if start in seen:
+            continue
+        piece, stack = [], [start]
+        seen.add(start)
+        while stack:
+            face = stack.pop()
+            piece.append(face)
+            for edge in face.edges:
+                for other in edge.link_faces:
+                    if other not in seen:
+                        seen.add(other)
+                        stack.append(other)
+        if not all(edge.is_manifold for face in piece for edge in face.edges):
+            continue
+        volume = sum(face.calc_center_median().dot(face.normal) * face.calc_area() for face in piece) / 3
+        if volume < 0:
+            bmesh.ops.reverse_faces(bm, faces=piece)
+            inside_out += 1
+    bm.to_mesh(ob.data)
+    bm.free()
+print(f'REPORT closed pieces turned right side out {inside_out}')
+
 tris = sum(len(p.vertices) - 2 for ob in built for p in ob.data.polygons)
 print(f'REPORT {name}: {len(built)} nodes, {tris} triangles, {len(bpy.data.materials)} materials')
 bpy.ops.wm.usd_export(filepath=dst, export_materials=True, export_normals=True, export_uvmaps=False,
