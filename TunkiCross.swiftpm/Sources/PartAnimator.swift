@@ -74,21 +74,26 @@ enum PartAnimator {
         animal.runAction(.repeatForever(surge), forKey: actionKey)
     }
 
-    /// One hop lasting `duration` seconds: wings flap up, legs stretch (front forward, back backward,
-    /// a bird's tuck back), the head lifts, and everything settles as it lands.
+    /// One hop lasting `duration` seconds. In the air the legs reach out (a mammal's front legs
+    /// forward and hind legs back, a bird's tucked back), the wings beat up, the head lifts and the
+    /// tail rises; on landing the wings beat down and everything settles over a little longer than the
+    /// hop, so the stroke reads even on short legs and quick hops.
     static func hop(_ character: SCNNode, duration: TimeInterval) {
-        let half = duration / 2
-        func pulse(_ node: SCNNode?, x: CGFloat = 0, z: CGFloat = 0) {
-            node?.runAction(.sequence([turn(x: x, z: z, over: half), turn(over: half)]), forKey: actionKey)
+        let settle = duration * 1.5
+        func stroke(_ node: SCNNode?, x: CGFloat = 0, z: CGFloat = 0, down: CGFloat = 0) {
+            node?.runAction(.sequence([
+                turn(x: x, z: z, over: duration * 0.7), .wait(duration: duration * 0.3),
+                turn(x: x * down, z: z * down, over: settle / 2), turn(over: settle / 2),
+            ]), forKey: actionKey)
         }
-        pulse(part(of: character, named: "leftWing"), z: 0.65)
-        pulse(part(of: character, named: "rightWing"), z: -0.65)
+        stroke(part(of: character, named: "leftWing"), z: 0.9, down: -0.3)
+        stroke(part(of: character, named: "rightWing"), z: -0.9, down: -0.3)
         for leg in parts(of: character, where: { $0.hasSuffix("Leg") }) {
             let name = leg.name ?? ""
-            pulse(leg, x: name.hasPrefix("front") ? -0.5 : name.hasPrefix("back") ? 0.5 : 0.6)
+            stroke(leg, x: name.hasPrefix("front") ? -0.65 : name.hasPrefix("back") ? 0.65 : 0.7)
         }
-        pulse(part(of: character, named: "head"), x: -0.12)
-        pulse(part(of: character, named: "tail"), x: -0.2)
+        stroke(part(of: character, named: "head"), x: -0.15)
+        stroke(part(of: character, named: "tail"), x: -0.3)
     }
 
     private static func turn(x: CGFloat = 0, z: CGFloat = 0, over duration: TimeInterval) -> SCNAction {
@@ -97,11 +102,24 @@ enum PartAnimator {
         return action
     }
 
+    /// The part called `name`. Blender adds a number when a part's name was already taken
+    /// ("head_001", "tail_001"), so that is allowed too.
     private static func part(of node: SCNNode, named name: String) -> SCNNode? {
-        node.childNode(withName: name, recursively: true)
+        node.childNodes { child, stop in
+            let found = child.name.map { baseName($0) == name } ?? false
+            if found { stop.pointee = true }
+            return found
+        }.first
     }
 
     private static func parts(of node: SCNNode, where match: (String) -> Bool) -> [SCNNode] {
-        node.childNodes { child, _ in child.name.map(match) ?? false }
+        node.childNodes { child, _ in child.name.map { match(baseName($0)) } ?? false }
+    }
+
+    /// A part's name without the number Blender adds to a repeated name: "head_001" is "head".
+    private static func baseName(_ name: String) -> String {
+        guard let cut = name.lastIndex(of: "_"), name[name.index(after: cut)...].allSatisfy(\.isNumber),
+              name.index(after: cut) < name.endIndex else { return name }
+        return String(name[..<cut])
     }
 }
