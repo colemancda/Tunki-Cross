@@ -7,7 +7,7 @@ enum DebugOptions {
     static let showsStatistics = ProcessInfo.processInfo.arguments.contains("-TunkiStats")
     /// Keep the condor from swooping when the player stands still (backtracking still summons it).
     static let disablesIdleCondor = ProcessInfo.processInfo.arguments.contains("-TunkiNoIdleCondor")
-    /// Put llama pastures on rows 4–5 and Inca stone rows on 6–7, right after the safe start.
+    /// Put llama pastures on rows 4–5, Inca stone rows on 6–7 and a railway on 8, right after the safe start.
     static let featureTest = ProcessInfo.processInfo.arguments.contains("-TunkiFeatureTest")
 }
 
