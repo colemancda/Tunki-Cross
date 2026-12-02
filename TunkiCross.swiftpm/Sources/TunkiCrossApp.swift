@@ -12,14 +12,18 @@ struct TunkiCrossApp: App {
 
 struct ContentView: View {
     /// The game logo (Resources/Images/logo.png), or nil if it is missing from the bundle.
-    private static let logo: Image? = {
-        guard let url = Bundle.main.url(forResource: "logo", withExtension: "png") else { return nil }
+    private static let logo = bundleImage("logo")
+    /// The Inti coin beside the coin count (Resources/Images/inti_coin_icon.png).
+    private static let coinIcon = bundleImage("inti_coin_icon")
+
+    private static func bundleImage(_ name: String) -> Image? {
+        guard let url = Bundle.main.url(forResource: name, withExtension: "png") else { return nil }
         #if os(macOS)
         return NSImage(contentsOf: url).map { Image(nsImage: $0) }
         #else
         return UIImage(contentsOfFile: url.path).map { Image(uiImage: $0) }
         #endif
-    }()
+    }
 
     @StateObject private var controller = GameSceneController()
     @StateObject private var inputRouter = InputRouter()
@@ -54,21 +58,25 @@ struct ContentView: View {
             VStack {
                 HStack {
                     Text("\(controller.score)")
-                        .font(.system(size: 44, weight: .black, design: .rounded))
-                        .foregroundColor(.white)
-                        .shadow(color: .black.opacity(0.6), radius: 2, x: 2, y: 2)
+                        .blockText(size: 44)
                     
                     Spacer()
                     
                     HStack(spacing: 6) {
-                        Circle()
-                            .fill(Color.yellow)
-                            .frame(width: 22, height: 22)
-                            .overlay(Circle().stroke(Color.orange, lineWidth: 2))
+                        if let coinIcon = Self.coinIcon {
+                            coinIcon
+                                .resizable()
+                                .interpolation(.high)
+                                .frame(width: 32, height: 32)
+                                .accessibilityHidden(true)
+                        } else {
+                            Circle()
+                                .fill(GameFont.gold)
+                                .frame(width: 22, height: 22)
+                                .overlay(Circle().stroke(GameFont.orange, lineWidth: 2))
+                        }
                         Text("\(controller.coins)")
-                            .font(.system(size: 24, weight: .heavy, design: .rounded))
-                            .foregroundColor(.yellow)
-                            .shadow(color: .black.opacity(0.6), radius: 2, x: 1, y: 1)
+                            .blockText(size: 24, color: GameFont.gold)
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
@@ -91,9 +99,7 @@ struct ContentView: View {
                                 .accessibilityLabel("Tunki Cross")
                         } else {
                             Text("TUNKI CROSS")
-                                .font(.system(size: 40, weight: .black, design: .rounded))
-                                .foregroundColor(.orange)
-                                .shadow(color: .black, radius: 2, x: 2, y: 2)
+                                .blockText(size: 40, color: GameFont.orange)
                         }
                     }
                     .padding(.horizontal, 24)
@@ -114,8 +120,9 @@ struct ContentView: View {
                             soundButton
                         }
                         Text("Tap, Swipe, WASD / Arrows, or Gamepad to Hop")
-                            .font(.system(size: 15, weight: .bold, design: .rounded))
-                            .foregroundColor(.white)
+                            .blockText(size: 12)
+                            .multilineTextAlignment(.center)
+                            .lineSpacing(4)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 6)
                             .background(Color.black.opacity(0.45))
@@ -127,20 +134,21 @@ struct ContentView: View {
                 if case .gameOver(let reason) = controller.gameState {
                     VStack(spacing: 14) {
                         Text(reason.title)
-                            .font(.system(size: 24, weight: .black, design: .rounded))
-                            .foregroundColor(.white)
+                            .blockText(size: 20)
+                            .multilineTextAlignment(.center)
+                            .lineSpacing(6)
                         
                         Button(action: {
                             SoundPlayer.shared.play(.click)
                             controller.resetGame()
                         }) {
                             Text("PLAY AGAIN")
-                                .font(.system(size: 20, weight: .black, design: .rounded))
-                                .foregroundColor(.black)
+                                .blockText(size: 20)
                                 .padding(.horizontal, 28)
                                 .padding(.vertical, 12)
-                                .background(Color.yellow)
+                                .background(GameFont.orange)
                                 .clipShape(Capsule())
+                                .overlay(Capsule().stroke(GameFont.outline, lineWidth: 3))
                         }
                         .keyboardShortcut(.space, modifiers: [])
                         
@@ -149,6 +157,7 @@ struct ContentView: View {
                     .padding(24)
                     .background(Color.black.opacity(0.72))
                     .clipShape(RoundedRectangle(cornerRadius: 20))
+                    .padding(.horizontal, 20)
                     .padding(.bottom, 48)
                 }
             }
@@ -195,8 +204,7 @@ struct ContentView: View {
             }
             .keyboardShortcut(previousKey, modifiers: [])
             Label(name, systemImage: systemImage)
-                .font(.system(size: 20, weight: .heavy, design: .rounded))
-                .foregroundColor(.white)
+                .blockText(size: 16)
                 .frame(minWidth: 220)
             Button {
                 SoundPlayer.shared.play(.select)
@@ -206,7 +214,7 @@ struct ContentView: View {
             }
             .keyboardShortcut(nextKey, modifiers: [])
         }
-        .foregroundColor(.orange)
+        .foregroundColor(GameFont.orange)
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
         .background(Color.black.opacity(0.45))
@@ -222,12 +230,12 @@ struct ContentView: View {
                 gameCenter.showLeaderboard()
             }) {
                 Label("LEADERBOARD", systemImage: "trophy.fill")
-                    .font(.system(size: 15, weight: .black, design: .rounded))
-                    .foregroundColor(.white)
+                    .blockText(size: 14)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
-                    .background(Color.orange)
+                    .background(GameFont.orange)
                     .clipShape(Capsule())
+                    .overlay(Capsule().stroke(GameFont.outline, lineWidth: 2))
             }
             .buttonStyle(.plain)
         }
