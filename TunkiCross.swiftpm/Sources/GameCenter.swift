@@ -39,9 +39,10 @@ final class GameCenter: ObservableObject {
 
     private init() {}
 
-    /// Signs the player in to Game Center, showing Apple's sign-in screen if needed.
-    func authenticate() {
-        guard !started else { return }
+    /// Signs the player in to Game Center, showing Apple's sign-in screen if needed. `retry` asks
+    /// again after the player turned the sign-in down.
+    func authenticate(retry: Bool = false) {
+        guard !started || (retry && !isAuthenticated) else { return }
         started = true
         GKLocalPlayer.local.authenticateHandler = { [weak self] viewController, error in
             Task { @MainActor in
@@ -58,6 +59,22 @@ final class GameCenter: ObservableObject {
                 }
             }
         }
+    }
+
+    /// Opens the Game Center dashboard (achievements, leaderboard, friends), or asks the player to
+    /// sign in if they have not.
+    func showDashboard() {
+        guard isAuthenticated else {
+            authenticate(retry: true)
+            return
+        }
+        #if os(iOS)
+        let dashboard = GKGameCenterViewController(state: .dashboard)
+        dashboard.gameCenterDelegate = DashboardCloser.shared
+        Self.present(dashboard)
+        #else
+        GKAccessPoint.shared.trigger(state: .dashboard) {}
+        #endif
     }
 
     /// Opens the Game Center dashboard on the leaderboard.
