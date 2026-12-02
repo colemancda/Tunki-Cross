@@ -1,0 +1,3 @@
+{"name":"spectacled_bear","voxel":0.041667,"shell":0.4,"yaw":180,"fit":{"axis":"max","size":0.92},
+ "palette":["1A1A1C","2E2C2B","EBD3A0","4A2E1E","C08A5A"],
+ "parts":[{"type":"legs","y_max":0.26}]}
