@@ -504,6 +504,9 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
                 let body: SCNNode
                 switch walk.walker {
                 case .llama: body = factory.makeLlama()
+                case .sheep: body = factory.makeSheep()
+                case .vulture: body = factory.makeVulture()
+                case .parrot: body = factory.makeParrot()
                 case .jaguar: body = factory.makeJaguar()
                 case .wildBoar: body = factory.makeWildBoar()
                 case .seaLion: body = factory.makeSeaLion()
@@ -514,9 +517,17 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
                 llama.eulerAngles.y = walk.direction > 0 ? -.pi / 2 : .pi / 2
                 // About two thirds of a tile per stride, so faster animals step faster.
                 let stride = TimeInterval(min(max(0.65 / walk.speed, 0.4), 1.0))
-                if walk.walker == .seaLion {
+                switch walk.walker {
+                case .seaLion:
                     PartAnimator.flipperGallop(body, stride: stride)
-                } else {
+                case .parrot:
+                    // Flies low, about the player's height, so it still knocks the player down.
+                    body.position.y = 0.45
+                    PartAnimator.flap(body, beat: 0.28, lift: 0.7, flying: true)
+                case .vulture:
+                    PartAnimator.walk(body, stride: stride)
+                    PartAnimator.flap(body, beat: 0.6, lift: 0.3)
+                default:
                     PartAnimator.walk(body, stride: stride)
                 }
                 rowNode.addChildNode(llama)
@@ -1044,8 +1055,8 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         hop = nil
         queuedHop = nil
         switch reason {
-        case .trafficHit, .trainHit, .jaguarPounce, .seaLionBump, .boarCharge: SoundPlayer.shared.play(.hit)
-        case .llamaKick, .horseKick: SoundPlayer.shared.play(.kick)
+        case .trafficHit, .trainHit, .jaguarPounce, .seaLionBump, .boarCharge, .vultureMob, .parrotStrike: SoundPlayer.shared.play(.hit)
+        case .llamaKick, .horseKick, .sheepButt: SoundPlayer.shared.play(.kick)
         case .drowned, .driftedOffScreen: SoundPlayer.shared.play(.splash)
         case .condorSnatch: break // the screech already played as it grabbed the player
         }
