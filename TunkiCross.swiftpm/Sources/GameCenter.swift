@@ -1,10 +1,12 @@
+import Observation
 import GameKit
 import SwiftUI
 
 /// The Game Center leaderboard and achievements set up in App Store Connect for this app.
 /// Everything here is best effort: when the player is not signed in to Game Center, nothing is sent.
+@Observable
 @MainActor
-final class GameCenter: ObservableObject {
+final class GameCenter {
     static let shared = GameCenter()
 
     static let leaderboardID = "com.colemancda.tunkicross.highscore"
@@ -62,11 +64,11 @@ final class GameCenter: ObservableObject {
     private static let levelsPlayedKey = "tunki_levels_played"
     private static let charactersPlayedKey = "tunki_characters_played"
 
-    @Published private(set) var isAuthenticated = false
+    private(set) var isAuthenticated = false
 
     /// Achievements already reported as complete, so each one is only sent once.
-    private var completed: Set<String> = []
-    private var started = false
+    @ObservationIgnored private var completed: Set<String> = []
+    @ObservationIgnored private var started = false
 
     private init() {}
 
