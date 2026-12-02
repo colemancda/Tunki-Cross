@@ -97,6 +97,7 @@ final class GameCenter: ObservableObject {
     func unlock(_ achievement: Achievement) {
         guard isAuthenticated, !completed.contains(achievement.id) else { return }
         completed.insert(achievement.id)
+        SoundPlayer.shared.play(.achievement)
         let report = GKAchievement(identifier: achievement.id)
         report.percentComplete = 100
         report.showsCompletionBanner = true
