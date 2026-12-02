@@ -3,7 +3,7 @@ import SceneKit
 #if os(macOS)
 import AppKit
 typealias PlatformColor = NSColor
-#else
+#elseif canImport(UIKit)
 import UIKit
 typealias PlatformColor = UIColor
 #endif
@@ -73,12 +73,21 @@ final class VoxelAssetFactory {
     /// nodes; they share geometry, so `repaint` copies a geometry before changing it.
     private func loadModel(named name: String) -> SCNNode? {
         if loadedModels[name] == nil {
-            guard let url = Bundle.main.url(forResource: name, withExtension: "usdz", subdirectory: "Models") ??
-                            Bundle.main.url(forResource: name, withExtension: "usdz"),
+            guard let url = Bundle.game.url(forResource: name, withExtension: "usdz", subdirectory: "Models") ??
+                            Bundle.game.url(forResource: name, withExtension: "usdz"),
                   let scene = try? SCNScene(url: url, options: nil) else { return nil }
             let model = SCNNode()
+            #if os(Linux)
+            // The files say Z is up but are modelled Y up, as Apple's SceneKit shows them. swift-scene turns Z-up
+            // stages a quarter turn about X to stand them up, so the model is turned back.
+            let stage = SCNNode()
+            stage.eulerAngles = SCNVector3(Float.pi / 2, 0, 0)
+            model.addChildNode(stage)
+            #else
+            let stage = model
+            #endif
             for child in scene.rootNode.childNodes {
-                model.addChildNode(child)
+                stage.addChildNode(child)
             }
             loadedModels[name] = model
         }
