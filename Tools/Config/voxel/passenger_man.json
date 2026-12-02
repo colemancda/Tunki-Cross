@@ -1,0 +1,3 @@
+{"name":"passenger_man","voxel":0.03125,"shell":0.4,"yaw":180,"fit":{"axis":"y","size":0.62},
+ "palette":["E3261C","F5C518","1E9E4A","F2F2F2","3B2418","C27A4A","141414"],
+ "material_names":{"E3261C":"cloth_primary","F5C518":"cloth_accent","1E9E4A":"cloth_accent2","3B2418":"cloth_trousers","C27A4A":"skin"}}
