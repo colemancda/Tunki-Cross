@@ -10,6 +10,16 @@ enum DebugOptions {
     /// Put one of each lane right after the safe start: a llama pasture on row 4, a river on 5,
     /// Inca stone on 6, a busy road on 7 and a railway on 8.
     static let featureTest = ProcessInfo.processInfo.arguments.contains("-TunkiFeatureTest")
+    /// Draw the menus as on a touch screen even with a keyboard or controller connected, for App Store
+    /// screenshots taken in a simulator (which reports the Mac's controller).
+    static let forcesTouchStyle = ProcessInfo.processInfo.arguments.contains("-TunkiTouchStyle")
+    /// The Mac window's first size, e.g. `-TunkiWindowSize 1440x900` for App Store screenshots.
+    static let windowSize: CGSize? = {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let i = arguments.firstIndex(of: "-TunkiWindowSize"), i + 1 < arguments.count else { return nil }
+        let parts = arguments[i + 1].split(separator: "x").compactMap { Double($0) }
+        return parts.count == 2 ? CGSize(width: parts[0], height: parts[1]) : nil
+    }()
 }
 
 /// Hosts the game scene in an `SCNView`, which (unlike SwiftUI's `SceneView`) exposes statistics and frame pacing.
