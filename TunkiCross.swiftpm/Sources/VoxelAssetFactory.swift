@@ -180,6 +180,9 @@ final class VoxelAssetFactory {
         "tunki_female": ModelFit(axis: .y, size: 0.9),
         "spectacled_bear": ModelFit(axis: .footprint, size: 0.92),
         "capybara": ModelFit(axis: .footprint, size: 0.88),
+        "humboldt_penguin": ModelFit(axis: .y, size: 0.85),
+        "anuje": ModelFit(axis: .footprint, size: 0.9),
+        "cuy": ModelFit(axis: .footprint, size: 0.72),
         "condor": ModelFit(axis: .x, size: 2.4),
         "boulder": ModelFit(axis: .footprint, size: 0.86),
         // One tile long so neighbouring pieces join into a wall; the carved, mossy front faces the camera.
@@ -189,6 +192,9 @@ final class VoxelAssetFactory {
         "sea_lion": ModelFit(axis: .footprint, size: 1.25),
         "horse": ModelFit(axis: .footprint, size: 1.9),
         "wild_boar": ModelFit(axis: .footprint, size: 1.15),
+        "sheep": ModelFit(axis: .footprint, size: 0.95),
+        "vulture": ModelFit(axis: .footprint, size: 1.1),
+        "green_parrot": ModelFit(axis: .footprint, size: 1.0),
         // A full tile wide so neighbouring walls join; the mossy front faces the camera. The model is
         // thin, so it is thickened across the row to stand like the stone around it.
         "inca_wall": ModelFit(axis: .x, size: 1.0, laneSquash: 1.6, yaw: 0),
@@ -325,6 +331,45 @@ final class VoxelAssetFactory {
             root.addChildNode(box(w: 0.34, h: 0.32, l: 0.66, hex: 0x4A3628, y: 0.36))
             root.addChildNode(box(w: 0.26, h: 0.24, l: 0.3, hex: 0x4A3628, y: 0.36, z: 0.44))
             root.addChildNode(box(w: 0.14, h: 0.1, l: 0.08, hex: 0xC99A8E, y: 0.32, z: 0.62))
+            return root
+        }
+    }
+
+    /// An Andean sheep for the highland pastures.
+    func makeSheep() -> SCNNode {
+        return node(named: "sheep") {
+            let root = SCNNode()
+            for (x, z) in [(-0.14, -0.2), (0.14, -0.2), (-0.14, 0.2), (0.14, 0.2)] as [(Float, Float)] {
+                root.addChildNode(box(w: 0.1, h: 0.28, l: 0.1, hex: 0x2E2A28, x: x, y: 0.14, z: z))
+            }
+            root.addChildNode(box(w: 0.46, h: 0.38, l: 0.62, hex: 0xF1E8D4, y: 0.46))
+            root.addChildNode(box(w: 0.2, h: 0.24, l: 0.24, hex: 0x2E2A28, y: 0.6, z: 0.38))
+            return root
+        }
+    }
+
+    /// A black vulture for the Titicaca shore, hopping with its wings half open.
+    func makeVulture() -> SCNNode {
+        return node(named: "vulture") {
+            let root = SCNNode()
+            root.addChildNode(box(w: 0.3, h: 0.36, l: 0.4, hex: 0x1C1C1E, y: 0.42))
+            root.addChildNode(box(w: 0.14, h: 0.2, l: 0.16, hex: 0x5A5A5E, y: 0.68, z: 0.2))
+            for x: Float in [-0.32, 0.32] {
+                root.addChildNode(box(w: 0.34, h: 0.06, l: 0.3, hex: 0x1C1C1E, x: x, y: 0.5))
+            }
+            return root
+        }
+    }
+
+    /// A green parrot for the Amazon, flying low across a clearing.
+    func makeParrot() -> SCNNode {
+        return node(named: "green_parrot") {
+            let root = SCNNode()
+            root.addChildNode(box(w: 0.2, h: 0.2, l: 0.42, hex: 0x2FA84F, y: 0.2))
+            root.addChildNode(box(w: 0.16, h: 0.16, l: 0.14, hex: 0xD8342C, y: 0.28, z: 0.24))
+            for x: Float in [-0.3, 0.3] {
+                root.addChildNode(box(w: 0.4, h: 0.04, l: 0.22, hex: 0x2FA84F, x: x, y: 0.24))
+            }
             return root
         }
     }
