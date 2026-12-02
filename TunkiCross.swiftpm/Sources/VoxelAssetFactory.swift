@@ -159,6 +159,12 @@ final class VoxelAssetFactory {
         }
     }
     
+    /// The chosen player character; falls back to the procedural Tunki if its model is missing.
+    func makeCharacter(_ character: PlayableCharacter) -> SCNNode {
+        if character == .tunkiMale { return makeTunki() }
+        return node(named: character.rawValue) { makeTunki() }
+    }
+    
     func makeAndeanCondor() -> SCNNode {
         return node(named: "condor") {
             let root = SCNNode()
