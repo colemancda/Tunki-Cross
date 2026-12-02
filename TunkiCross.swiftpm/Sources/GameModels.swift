@@ -44,6 +44,7 @@ enum LossReason: Equatable {
     case drowned
     case driftedOffScreen
     case condorSnatch
+    case llamaKick
     
     var title: String {
         switch self {
@@ -51,6 +52,7 @@ enum LossReason: Equatable {
         case .drowned: return "FELL IN THE STREAM!"
         case .driftedOffScreen: return "SWEPT AWAY!"
         case .condorSnatch: return "SNATCHED BY AN ANDEAN CONDOR!"
+        case .llamaKick: return "KICKED BY A LLAMA!"
         }
     }
 }
@@ -61,13 +63,20 @@ struct VehicleSpawn {
     let isCombi: Bool
 }
 
+/// A llama ambling across an open grass row; touching it ends the run.
+struct LlamaWalk {
+    let direction: Float
+    let speed: Float
+    let startX: Float
+}
+
 struct LogSpawn {
     let startX: Float
     let length: Int
 }
 
 enum LaneType {
-    case safeGrass(trees: Set<Int>, coins: Set<Int>)
+    case safeGrass(trees: Set<Int>, coins: Set<Int>, llama: LlamaWalk? = nil)
     case incaStone(boulders: Set<Int>, coins: Set<Int>)
     case dirtRoad(direction: Float, speed: Float, vehicles: [VehicleSpawn])
     case mountainRiver(direction: Float, speed: Float, logs: [LogSpawn])
