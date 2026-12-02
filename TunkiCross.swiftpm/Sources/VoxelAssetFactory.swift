@@ -43,25 +43,58 @@ final class VoxelAssetFactory {
             return cached.clone()
         }
         
-        if let url = Bundle.main.url(forResource: name, withExtension: "usdz", subdirectory: "Models") ??
-                     Bundle.main.url(forResource: name, withExtension: "usdz"),
-           let scene = try? SCNScene(url: url, options: nil) {
-            let wrapper = SCNNode()
-            for child in scene.rootNode.childNodes {
-                wrapper.addChildNode(child.clone())
-            }
+        if let wrapper = loadModel(named: name) {
             if let fit = Self.modelFits[name] {
+                for rider in fit.riders {
+                    seat(rider, in: wrapper, laneSquash: fit.depth == nil ? fit.laneSquash : 1)
+                }
                 normalize(wrapper, fit: fit)
             }
             templateCache[name] = wrapper
             return wrapper.clone()
         }
-        
+
         let built = fallback()
         templateCache[name] = built
         return built.clone()
     }
-    
+
+    /// The bundled USDZ as it is, in its own units, or nil if it is missing.
+    private func loadModel(named name: String) -> SCNNode? {
+        guard let url = Bundle.main.url(forResource: name, withExtension: "usdz", subdirectory: "Models") ??
+                        Bundle.main.url(forResource: name, withExtension: "usdz"),
+              let scene = try? SCNScene(url: url, options: nil) else { return nil }
+        let wrapper = SCNNode()
+        for child in scene.rootNode.childNodes {
+            wrapper.addChildNode(child.clone())
+        }
+        return wrapper
+    }
+
+    /// A passenger seated in a vehicle. Both models are Y up and face +Z; values are in their own units.
+    private struct Rider {
+        var model: String
+        /// The vehicle seat: cushion top (y) and the front of its backrest (z).
+        var seatY: Float, seatZ: Float
+        /// The passenger's own seat surface (y) and back (z).
+        var anchorY: Float, anchorZ: Float
+    }
+
+    /// Passenger size against the vehicle model. Checked in Blender for the mototaxi: at 0.40 the man
+    /// (driver saddle) and the woman (rear bench) clear the roof, pillars, handlebars and floor.
+    private static let riderScale: Float = 0.40
+
+    /// Adds the passenger before the vehicle is normalized, so it turns and scales with it. It is widened
+    /// back by the lane squash so people keep their shape; at 0.40 they still fit the narrowed cabin.
+    private func seat(_ rider: Rider, in vehicle: SCNNode, laneSquash: Float) {
+        guard let person = loadModel(named: rider.model) else { return }
+        let k = Self.riderScale
+        person.scale = SCNVector3(k / laneSquash, k, k)
+        // Lifted 0.02 so the passenger sits on the cushion instead of inside it.
+        person.position = SCNVector3(0, rider.seatY + 0.02 - k * rider.anchorY, rider.seatZ + 0.02 - k * rider.anchorZ)
+        vehicle.addChildNode(person)
+    }
+
     /// How a model is placed on the grid: turned to face the game's forward direction and scaled so
     /// one axis spans `size` tiles. Models are used as generated, so this lives here, not in the files.
     private struct ModelFit {
@@ -76,6 +109,8 @@ final class VoxelAssetFactory {
         var yaw: Float = .pi
         /// Height of the model's top instead of standing it on y = 0 (floating logs ride low in the water).
         var topAt: Float? = nil
+        /// Passengers seated in a vehicle.
+        var riders: [Rider] = []
     }
 
     private static let modelFits: [String: ModelFit] = [
@@ -92,20 +127,25 @@ final class VoxelAssetFactory {
         "llama": ModelFit(axis: .footprint, size: 0.9),
         "log_2": ModelFit(axis: .x, size: 1.88, depth: 0.76, topAt: 0.08),
         "log_3": ModelFit(axis: .x, size: 2.88, depth: 0.76, topAt: 0.08),
-        "mototaxi_blue": ModelFit(axis: .x, size: 1.8, laneSquash: 0.66),
-        "combi_bus": ModelFit(axis: .x, size: 2.7, laneSquash: 0.66),
-        "passenger_man": ModelFit(axis: .y, size: 0.62),
-        "passenger_woman": ModelFit(axis: .y, size: 0.62),
+        // Vehicles are modelled facing +Z; a quarter turn points them along +X.
+        "mototaxi_blue": ModelFit(axis: .x, size: 1.8, laneSquash: 0.66, yaw: .pi / 2, riders: [
+            Rider(model: "passenger_man", seatY: 1.81, seatZ: 0.23, anchorY: 0, anchorZ: -0.8),
+            Rider(model: "passenger_woman", seatY: 1.90, seatZ: -2.24, anchorY: 1.48, anchorZ: -0.8),
+        ]),
+        "combi_bus": ModelFit(axis: .x, size: 2.7, laneSquash: 0.66, yaw: .pi / 2),
     ]
 
-    /// Re-parents the model under a holder that turns, scales and grounds it (bottom-center at origin).
+    /// Re-parents the model under a turn and a holder that scales and grounds it (bottom-center at origin).
+    /// The scale sits outside the turn so the lane squash narrows the game's Z axis whatever the yaw.
     private func normalize(_ wrapper: SCNNode, fit: ModelFit) {
-        let holder = SCNNode()
+        let turn = SCNNode()
         for child in wrapper.childNodes {
             child.removeFromParentNode()
-            holder.addChildNode(child)
+            turn.addChildNode(child)
         }
-        holder.eulerAngles = SCNVector3(0, fit.yaw, 0)
+        turn.eulerAngles = SCNVector3(0, fit.yaw, 0)
+        let holder = SCNNode()
+        holder.addChildNode(turn)
         wrapper.addChildNode(holder)
         var (mn, mx) = wrapper.boundingBox
         let extent: Float
