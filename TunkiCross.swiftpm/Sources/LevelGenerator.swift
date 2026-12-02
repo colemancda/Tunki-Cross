@@ -10,13 +10,64 @@ struct LevelGenerator {
     var level: GameLevel = .andes
     private var previousRiverDirection: Float = 1.0
     private var previousSafeOpenTiles: Set<Int> = Set(-Self.halfWidth...Self.halfWidth)
+
+    /// The kinds of ground a row can be, for the rules on which may follow which.
+    private enum Ground {
+        /// Grass, pasture or Inca stone.
+        case safe, road, rail, water
+
+        init(_ lane: LaneType) {
+            switch lane {
+            case .safeGrass, .incaStone: self = .safe
+            case .dirtRoad: self = .road
+            case .railway: self = .rail
+            case .mountainRiver: self = .water
+            }
+        }
+    }
+    /// Water's share of the rows against the level's mix, so rivers come a little less often.
+    private static let waterRarity: Float = 0.75
+    /// How much likelier a row is to be the same kind of ground as the one before, so terrain comes
+    /// in stretches rather than stripes.
+    private static let sameGroundBias: Float = 2
+    /// Water may only start after plain land, which on its own would cut it far more than
+    /// `waterRarity`; it is this much likelier where it may start, so in every level about three
+    /// quarters as many rows are water as before these rules (checked over many generated runs).
+    /// Once started it runs on at its usual share, which already makes stretches of two to four rows.
+    private static let waterStartBias: Float = 3.2
+    /// The previous row's ground, and how many rows of land (anything but water) have run since the
+    /// last water.
+    private var lastGround: Ground = .safe
+    private var landRun = 0
     
     mutating func reset() {
         previousRiverDirection = 1.0
         previousSafeOpenTiles = Set(-Self.halfWidth...Self.halfWidth)
+        lastGround = .safe
+        landRun = 0
     }
-    
+
+    /// The next row ahead; rows must be asked for in order, from z = 0.
     mutating func generateRow(z: Int) -> LaneType {
+        let lane = makeRow(z: z)
+        let ground = Ground(lane)
+        landRun = ground == .water ? 0 : landRun + 1
+        lastGround = ground
+        return lane
+    }
+
+    /// Whether a row of `ground` may come next. Roads and railways never touch water: plain land
+    /// always lies between them. New water needs at least two rows of land before it, so water and
+    /// land don't alternate in stripes; water may run on for several rows.
+    private func allows(_ ground: Ground) -> Bool {
+        switch ground {
+        case .safe: return true
+        case .road, .rail: return lastGround != .water
+        case .water: return lastGround == .water || (lastGround == .safe && landRun >= 2)
+        }
+    }
+
+    private mutating func makeRow(z: Int) -> LaneType {
         if DebugOptions.featureTest && (4...8).contains(z) {
             switch z {
             case 4: return makePasture(difficulty: 0, startX: -1)
@@ -50,14 +101,30 @@ struct LevelGenerator {
         let railShare = z < 12 ? 0 : Int((Float(6) + difficulty * 8) * mix.rail)
         let roadShare = Int(Float(100 - safeShare - railShare) * mix.road)
         
-        let roll = Int.random(in: 0..<100)
-        if roll < safeShare {
+        let waterShare = Float(max(0, 100 - safeShare - railShare - roadShare)) * Self.waterRarity
+        let shares: [(Ground, Float)] = [
+            (.safe, Float(safeShare)), (.rail, Float(railShare)), (.road, Float(roadShare)), (.water, waterShare),
+        ].map { ground, share in
+            guard allows(ground) else { return (ground, 0) }
+            switch ground {
+            case .water: return (ground, share * (lastGround == .water ? 1 : Self.waterStartBias))
+            default: return (ground, share * (ground == lastGround ? Self.sameGroundBias : 1))
+            }
+        }
+        var roll = Float.random(in: 0..<shares.reduce(0) { $0 + $1.1 })
+        var pick = Ground.safe
+        for (ground, share) in shares {
+            if roll < share { pick = ground; break }
+            roll -= share
+        }
+        switch pick {
+        case .safe:
             return Int.random(in: 0..<100) < mix.stone ? makeIncaStone(z: z) : makeSafeGrass(z: z, mix: mix)
-        } else if roll < safeShare + railShare {
+        case .rail:
             return makeRailway(difficulty: difficulty)
-        } else if roll < safeShare + railShare + roadShare {
+        case .road:
             return makeDirtRoad(difficulty: difficulty)
-        } else {
+        case .water:
             return makeMountainRiver(difficulty: difficulty)
         }
     }
