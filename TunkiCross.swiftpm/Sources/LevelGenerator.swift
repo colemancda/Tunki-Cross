@@ -144,7 +144,7 @@ struct LevelGenerator {
             var group: [VehicleSpawn] = []
             var end = x
             for _ in 0..<Int.random(in: 1...largestGroup) {
-                let kind = VehicleKind.random()
+                let kind = VehicleKind.random(from: level.vehicles)
                 let slot = Float(kind.slot)
                 group.append(VehicleSpawn(startX: end + slot / 2, kind: kind))
                 end += slot + Float.random(in: 0.6...1.6)
