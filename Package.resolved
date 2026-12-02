@@ -1,0 +1,149 @@
+{
+  "originHash" : "0ed1f34ed5cdf867c8e7ffabe91e279275231c2ad1dfa48cf82cf61603a15976",
+  "pins" : [
+    {
+      "identity" : "cacao",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/PureSwift/Cacao.git",
+      "state" : {
+        "branch" : "develop",
+        "revision" : "a59f3a702c0655a6c49f33aa217a03b073856797"
+      }
+    },
+    {
+      "identity" : "cairo",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/PureSwift/Cairo.git",
+      "state" : {
+        "revision" : "10f92a4d1cd9c47a5eba39743907f4ec9381ea01",
+        "version" : "1.4.0"
+      }
+    },
+    {
+      "identity" : "dbus",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/PureSwift/DBus.git",
+      "state" : {
+        "revision" : "57a53fb33911924520d188afc66eaf588b3817a3",
+        "version" : "0.3.1"
+      }
+    },
+    {
+      "identity" : "fontconfig",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/PureSwift/FontConfig.git",
+      "state" : {
+        "revision" : "02b7b628cfff1406731dde5e912e020f0f6f00c1",
+        "version" : "2.0.0"
+      }
+    },
+    {
+      "identity" : "sdl",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/PureSwift/SDL.git",
+      "state" : {
+        "branch" : "master",
+        "revision" : "b9dba266196e51fbbc1d7adabf541f465b18cd4c"
+      }
+    },
+    {
+      "identity" : "silica",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/PureSwift/Silica.git",
+      "state" : {
+        "revision" : "b4d06c44327fd4672d68f17705ee53db3157389f",
+        "version" : "3.1.0"
+      }
+    },
+    {
+      "identity" : "socket",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/PureSwift/Socket.git",
+      "state" : {
+        "revision" : "5f74e4d29c614911dcba497cc049e0c7a05a198d",
+        "version" : "0.7.0"
+      }
+    },
+    {
+      "identity" : "swift-argument-parser",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/apple/swift-argument-parser.git",
+      "state" : {
+        "revision" : "6a52f3251125d74daf04fcbd5e6f08a75d074382",
+        "version" : "1.8.2"
+      }
+    },
+    {
+      "identity" : "swift-binary-parsing",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/PureSwift/swift-binary-parsing.git",
+      "state" : {
+        "branch" : "main",
+        "revision" : "18b7885d5c5e341dc4b7006a92a8de398d0cd7de"
+      }
+    },
+    {
+      "identity" : "swift-freetype",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/PureSwift/swift-freetype.git",
+      "state" : {
+        "revision" : "971f6dc9f6041508f406cc3cff1f10edd7767e69",
+        "version" : "0.1.1"
+      }
+    },
+    {
+      "identity" : "swift-jpeg",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/PureSwift/swift-jpeg.git",
+      "state" : {
+        "revision" : "902863baa351bc20907c70d6fc076d6954d51edc"
+      }
+    },
+    {
+      "identity" : "swift-png",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/PureSwift/swift-png.git",
+      "state" : {
+        "branch" : "master",
+        "revision" : "59e66bbb751c0c9d192ea5cc267d7257926e4c11"
+      }
+    },
+    {
+      "identity" : "swift-scene",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/PureSwift/swift-scene.git",
+      "state" : {
+        "branch" : "master",
+        "revision" : "92126607766b016958e29ab96002b8943f0ea176"
+      }
+    },
+    {
+      "identity" : "swift-syntax",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/swiftlang/swift-syntax.git",
+      "state" : {
+        "revision" : "050f1a346fbbac0ca2cfb15a95274f7bd1cf0ccf",
+        "version" : "604.0.0"
+      }
+    },
+    {
+      "identity" : "swift-system",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/apple/swift-system",
+      "state" : {
+        "revision" : "640e5755b5826f4437eaeedd366fd776737db62c",
+        "version" : "1.9.0"
+      }
+    },
+    {
+      "identity" : "swift-zlib",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/PureSwift/swift-zlib.git",
+      "state" : {
+        "revision" : "a937e711592ad4c59675cca92e2b6dab5b1dc187",
+        "version" : "1.0.8"
+      }
+    }
+  ],
+  "version" : 3
+}
