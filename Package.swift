@@ -22,6 +22,8 @@ let package = Package(
         .package(url: "https://github.com/PureSwift/swift-scene.git", branch: "master"),
         // The game's font is added to fontconfig, which Cacao's text finds fonts through.
         .package(url: "https://github.com/PureSwift/FontConfig.git", from: "2.0.0"),
+        // SDL_mixer plays the sounds; the package is the one Cacao's SDL comes from.
+        .package(url: "https://github.com/PureSwift/SDL.git", from: "3.3.0"),
     ],
     targets: [
         // The game: the app's sources, with their Apple-only parts behind `#if canImport(...)`, and the Linux
@@ -33,6 +35,8 @@ let package = Package(
                 .product(name: "CacaoHost", package: "Cacao"),
                 .product(name: "SceneKit", package: "swift-scene"),
                 .product(name: "FontConfig", package: "FontConfig"),
+                .product(name: "SDL3Swift", package: "SDL"),
+                .product(name: "CSDL3Mixer", package: "SDL"),
             ],
             path: ".",
             exclude: [
@@ -47,6 +51,8 @@ let package = Package(
                 "\(app)/Info-additions.plist",
                 "\(app)/TunkiCross.entitlements",
                 "\(app)/Assets.xcassets",
+                // Linux plays the Ogg Vorbis copies in Resources/Linux/Sounds instead.
+                "\(app)/Resources/Sounds",
             ],
             sources: [
                 "\(app)/Sources",
@@ -55,6 +61,7 @@ let package = Package(
             resources: [
                 // Flattened into the bundle, as in the app, where the code looks them up by name.
                 .process("\(app)/Resources"),
+                .process("Resources/Linux/Sounds"),
             ]
         ),
     ],
