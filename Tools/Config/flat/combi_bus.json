@@ -68,5 +68,39 @@
   "2A6F7A"
  ],
  "open_y_min": 0.6,
- "subdiv": 2
+ "subdiv": 0,
+ "recolor": [
+  {
+   "from": [
+    "F4F4F4",
+    "C81E9C",
+    "1FA8A8"
+   ],
+   "y_max": 0.34,
+   "to": "C81E9C"
+  },
+  {
+   "from": [
+    "F4F4F4",
+    "C81E9C",
+    "1FA8A8"
+   ],
+   "y_min": 0.34,
+   "y_max": 0.4,
+   "to": "1FA8A8"
+  },
+  {
+   "from": [
+    "F4F4F4",
+    "C81E9C",
+    "1FA8A8"
+   ],
+   "y_min": 0.4,
+   "to": "F4F4F4"
+  }
+ ],
+ "y_cuts": [
+  0.34,
+  0.4
+ ]
 }
