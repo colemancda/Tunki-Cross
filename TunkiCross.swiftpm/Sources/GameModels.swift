@@ -59,10 +59,46 @@ enum LossReason: Equatable {
     }
 }
 
+/// The vehicles that drive the roads, in every level.
+enum VehicleKind: CaseIterable {
+    case mototaxi, combi, pickup, stationWagon
+
+    /// Tiles of road the vehicle takes up, its slot in the traffic.
+    var slot: Int { self == .mototaxi ? 2 : 3 }
+
+    /// Bumper-to-bumper length in tiles, as the model is fitted.
+    var length: Float {
+        switch self {
+        case .mototaxi: return 1.8
+        case .combi: return 2.7
+        case .pickup: return 2.6
+        case .stationWagon: return 2.5
+        }
+    }
+
+    /// How often each kind comes up, in percent.
+    var share: Int {
+        switch self {
+        case .mototaxi: return 35
+        case .combi: return 25
+        case .pickup: return 20
+        case .stationWagon: return 20
+        }
+    }
+
+    static func random() -> VehicleKind {
+        var roll = Int.random(in: 0..<allCases.reduce(0) { $0 + $1.share })
+        for kind in allCases {
+            if roll < kind.share { return kind }
+            roll -= kind.share
+        }
+        return .mototaxi
+    }
+}
+
 struct VehicleSpawn {
     let startX: Float
-    let width: Int
-    let isCombi: Bool
+    let kind: VehicleKind
 }
 
 /// A llama ambling across an open grass row; touching it ends the run.
