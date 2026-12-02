@@ -1,7 +1,7 @@
 # usage: python Tools/make_font.py TunkiCross.swiftpm/Resources/Fonts/TunkiBlocks.ttf
 # Builds "Tunki Blocks", the game's chunky all-caps pixel font, from the bitmaps below: each '#'
-# is one square pixel, rows run top to bottom and the last row sits on the baseline. Lowercase
-# letters draw as capitals. Needs fontTools.
+# is one square pixel, rows run top to bottom and the last row sits on the baseline. Capitals are
+# 7 rows; accented ones add rows above. Lowercase letters draw as capitals. Needs fontTools.
 import sys
 from fontTools.fontBuilder import FontBuilder
 from fontTools.pens.ttGlyphPen import TTGlyphPen
@@ -37,6 +37,7 @@ GLYPHS = {
     'X': "##..## ##..## .####. ..##.. .####. ##..## ##..##",
     'Y': "##..## ##..## ##..## .####. ..##.. ..##.. ..##..",
     'Z': "###### ....## ...##. ..##.. .##... ##.... ######",
+    'Ñ': ".###.# #.###. ...... ##..## ###.## ###### ##.### ##..## ##..## ##..##",
     '0': ".####. ##..## ##..## ##..## ##..## ##..## .####.",
     '1': ".##. ###. .##. .##. .##. .##. ####",
     '2': ".####. ##..## ....## ..###. .##... ##.... ######",
@@ -59,8 +60,9 @@ GLYPHS = {
     '×': "...... ##..## .####. ..##.. .####. ##..## ......",
 }
 NAMES = {'!': 'exclam', '?': 'question', '.': 'period', ',': 'comma', ':': 'colon', "'": 'quotesingle',
-         '-': 'hyphen', '+': 'plus', '/': 'slash', '×': 'multiply'}
+         '-': 'hyphen', '+': 'plus', '/': 'slash', '×': 'multiply', 'Ñ': 'Ntilde'}
 SPACE = 4            # pixels
+ASCENT = 10 * PIXEL  # room for the tilde over Ñ
 
 
 def glyph_name(ch):
@@ -88,13 +90,13 @@ metrics = {'.notdef': (5 * PIXEL, 0), 'space': (SPACE * PIXEL, 0)}
 cmap = {32: 'space'}
 for ch, art in GLYPHS.items():
     rows = art.split()
-    assert len(rows) == 7 and len({len(r) for r in rows}) == 1, ch
+    assert len(rows) >= 7 and len({len(r) for r in rows}) == 1, ch
     name = glyph_name(ch)
     order.append(name)
     glyphs[name] = draw(rows)
     metrics[name] = ((len(rows[0]) + GAP) * PIXEL, 0)
     cmap[ord(ch)] = name
-    if ch.isalpha() and ch.isascii():
+    if ch.isalpha() and ch.lower() != ch:
         cmap[ord(ch.lower())] = name
 
 fb = FontBuilder(1000, isTTF=True)
@@ -102,10 +104,10 @@ fb.setupGlyphOrder(order)
 fb.setupCharacterMap(cmap)
 fb.setupGlyf(glyphs)
 fb.setupHorizontalMetrics(metrics)
-fb.setupHorizontalHeader(ascent=960, descent=-240)
+fb.setupHorizontalHeader(ascent=ASCENT, descent=-240)
 fb.setupNameTable({'familyName': 'Tunki Blocks', 'styleName': 'Regular', 'psName': 'TunkiBlocks-Regular',
                    'version': 'Version 1.0', 'copyright': 'Tunki Cross'})
-fb.setupOS2(sTypoAscender=960, sTypoDescender=-240, sTypoLineGap=0, usWinAscent=960, usWinDescent=240,
+fb.setupOS2(sTypoAscender=ASCENT, sTypoDescender=-240, sTypoLineGap=0, usWinAscent=ASCENT, usWinDescent=240,
             sCapHeight=7 * PIXEL, sxHeight=7 * PIXEL)
 fb.setupPost()
 fb.save(out)
