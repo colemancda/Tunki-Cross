@@ -186,6 +186,7 @@ final class VoxelAssetFactory {
         "inti_coin": ModelFit(axis: .y, size: 0.5, yaw: 0, topAt: 0.62),
         "llama": ModelFit(axis: .footprint, size: 0.9),
         "jaguar": ModelFit(axis: .footprint, size: 1.5),
+        "sea_lion": ModelFit(axis: .footprint, size: 1.25),
         // A full tile wide so neighbouring walls join; the mossy front faces the camera. The model is
         // thin, so it is thickened across the row to stand like the stone around it.
         "inca_wall": ModelFit(axis: .x, size: 1.0, laneSquash: 1.6, yaw: 0),
@@ -308,6 +309,20 @@ final class VoxelAssetFactory {
             root.addChildNode(box(w: 0.36, h: 0.26, l: 0.8, hex: 0xD9952F, y: 0.38))
             root.addChildNode(box(w: 0.3, h: 0.26, l: 0.26, hex: 0xD9952F, y: 0.5, z: 0.48))
             root.addChildNode(box(w: 0.08, h: 0.08, l: 0.46, hex: 0xD9952F, y: 0.46, z: -0.6))
+            return root
+        }
+    }
+
+    /// A sea lion for the desert coast, galloping on its flippers.
+    func makeSeaLion() -> SCNNode {
+        return node(named: "sea_lion") {
+            let root = SCNNode()
+            root.addChildNode(box(w: 0.4, h: 0.3, l: 0.8, hex: 0xA8743F, y: 0.3))
+            root.addChildNode(box(w: 0.24, h: 0.42, l: 0.24, hex: 0xA8743F, y: 0.6, z: 0.36))
+            for x: Float in [-0.24, 0.24] {
+                root.addChildNode(box(w: 0.14, h: 0.06, l: 0.3, hex: 0x4E2F1E, x: x, y: 0.03, z: 0.28))
+                root.addChildNode(box(w: 0.14, h: 0.06, l: 0.24, hex: 0x4E2F1E, x: x, y: 0.03, z: -0.36))
+            }
             return root
         }
     }
