@@ -47,11 +47,9 @@ struct ContentView: View {
                     }
             )
             .onTapGesture {
-                if case .gameOver = controller.gameState {
-                    controller.resetGame()
-                } else {
-                    inputRouter.emit(.forward)
-                }
+                // After a loss only the Play Again button goes back to the menu.
+                if case .gameOver = controller.gameState { return }
+                inputRouter.emit(.forward)
             }
             
             // Top HUD
