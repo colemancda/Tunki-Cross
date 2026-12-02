@@ -35,28 +35,6 @@ final class PlatformColor: SCNColorContents, @unchecked Sendable {
     }
 }
 
-/// `AVAudioPlayer`'s API, as `SoundPlayer` uses it, playing nothing yet: SDL3_mixer will play the effects and
-/// music behind it, once the sounds are also converted to Ogg Vorbis.
-final class AVAudioPlayer {
-
-    var volume: Float = 1
-    var numberOfLoops = 0
-    var currentTime: TimeInterval = 0
-    private(set) var isPlaying = false
-
-    init(contentsOf url: URL) throws {}
-
-    @discardableResult
-    func prepareToPlay() -> Bool { true }
-
-    @discardableResult
-    func play() -> Bool { false }
-
-    func pause() {}
-
-    func stop() {}
-}
-
 extension Bundle {
     /// Where the game's resources are: SwiftPM's resource bundle beside the executable.
     static var game: Bundle { .module }
