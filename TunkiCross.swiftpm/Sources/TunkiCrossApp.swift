@@ -97,31 +97,12 @@ struct ContentView: View {
                                 .foregroundColor(.orange)
                                 .shadow(color: .black, radius: 2, x: 2, y: 2)
                         }
-                        HStack(spacing: 14) {
-                            Button {
-                                SoundPlayer.shared.play(.select)
-                                controller.selectCharacter(controller.character.cycled(by: -1))
-                            } label: {
-                                Image(systemName: "chevron.left.circle.fill").font(.system(size: 30))
-                            }
-                            .keyboardShortcut("q", modifiers: [])
-                            Text(controller.character.displayName)
-                                .font(.system(size: 20, weight: .heavy, design: .rounded))
-                                .foregroundColor(.white)
-                                .frame(minWidth: 180)
-                            Button {
-                                SoundPlayer.shared.play(.select)
-                                controller.selectCharacter(controller.character.cycled(by: 1))
-                            } label: {
-                                Image(systemName: "chevron.right.circle.fill").font(.system(size: 30))
-                            }
-                            .keyboardShortcut("e", modifiers: [])
+                        picker(controller.level.displayName, systemImage: "map.fill", previousKey: "z", nextKey: "c") { step in
+                            controller.selectLevel(controller.level.cycled(by: step))
                         }
-                        .foregroundColor(.orange)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(Color.black.opacity(0.45))
-                        .clipShape(Capsule())
+                        picker(controller.character.displayName, systemImage: "bird.fill", previousKey: "q", nextKey: "e") { step in
+                            controller.selectCharacter(controller.character.cycled(by: step))
+                        }
                         HStack(spacing: 10) {
                             leaderboardButton
                             soundButton
@@ -194,6 +175,36 @@ struct ContentView: View {
                 controller.handleHop(direction)
             }
         }
+    }
+    
+    /// A title-screen choice with arrows either side (level, character); `choose` gets -1 or +1.
+    private func picker(_ name: String, systemImage: String, previousKey: KeyEquivalent, nextKey: KeyEquivalent,
+                        choose: @escaping (Int) -> Void) -> some View {
+        HStack(spacing: 14) {
+            Button {
+                SoundPlayer.shared.play(.select)
+                choose(-1)
+            } label: {
+                Image(systemName: "chevron.left.circle.fill").font(.system(size: 30))
+            }
+            .keyboardShortcut(previousKey, modifiers: [])
+            Label(name, systemImage: systemImage)
+                .font(.system(size: 20, weight: .heavy, design: .rounded))
+                .foregroundColor(.white)
+                .frame(minWidth: 220)
+            Button {
+                SoundPlayer.shared.play(.select)
+                choose(1)
+            } label: {
+                Image(systemName: "chevron.right.circle.fill").font(.system(size: 30))
+            }
+            .keyboardShortcut(nextKey, modifiers: [])
+        }
+        .foregroundColor(.orange)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(Color.black.opacity(0.45))
+        .clipShape(Capsule())
     }
     
     /// Opens the Game Center leaderboard; hidden until the player is signed in.
