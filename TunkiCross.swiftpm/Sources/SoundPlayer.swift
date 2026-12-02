@@ -1,8 +1,11 @@
 import AVFoundation
 import SwiftUI
 
-/// Plays the game's sound effects (Resources/Sounds, from Kenney's CC0 audio packs) and each level's soundtrack.
-/// Sounds mix with other audio and follow the ring/silent switch; the player can also mute them.
+/// Plays the game's sound effects (Resources/Sounds, from Kenney's CC0 audio packs; the train horn and
+/// pass-by are CC0 recordings from Freesound, sounds 455157 by L83 and 254778 by GreekIrish) and each
+/// level's soundtrack.
+/// Sounds mix with other audio and play even with the ring/silent switch on silent (the silent
+/// switch muted the whole game); the sound button on the title screen turns them off.
 @MainActor
 final class SoundPlayer: ObservableObject {
     static let shared = SoundPlayer()
@@ -11,6 +14,8 @@ final class SoundPlayer: ObservableObject {
         case hop, log, coin, hit, kick, splash, swoop, screech, bell
         case gameOver = "gameover"
         case achievement, click, select
+        case trainHorn = "train_horn"
+        case trainPass = "train_pass"
 
         /// How many recordings there are (sfx_<name>_1 ... _n); one picked at random each time.
         var variants: Int {
@@ -26,6 +31,7 @@ final class SoundPlayer: ObservableObject {
             case .hop, .log: return 0.45
             case .click, .select: return 0.6
             case .bell: return 0.5
+            case .trainHorn: return 0.6
             default: return 0.85
             }
         }
@@ -41,7 +47,7 @@ final class SoundPlayer: ObservableObject {
 
     private init() {
         #if os(iOS)
-        try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
+        try? AVAudioSession.sharedInstance().setCategory(.playback, options: [.mixWithOthers])
         try? AVAudioSession.sharedInstance().setActive(true)
         #endif
         for effect in Effect.allCases {
