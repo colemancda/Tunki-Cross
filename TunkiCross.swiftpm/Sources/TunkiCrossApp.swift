@@ -281,7 +281,7 @@ struct ContentView: View {
         .clipShape(Capsule())
     }
     
-    /// Opens the Game Center leaderboard; hidden until the player is signed in.
+    /// Opens the Game Center leaderboards (high score and coins); hidden until the player is signed in.
     @ViewBuilder
     private var leaderboardButton: some View {
         if gameCenter.isAuthenticated {
