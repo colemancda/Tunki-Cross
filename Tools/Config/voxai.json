@@ -1,5 +1,7 @@
 {
-  "dugout_canoe": {},
+  "dugout_canoe": {
+    "two_sided_open": true
+  },
   "boulder": {},
   "capybara": {
     "parts": {
@@ -16,7 +18,8 @@
       "frontRightWheel": "Wheel right front",
       "rearLeftWheel": "Wheel left rear",
       "rearRightWheel": "Wheel right rear"
-    }
+    },
+    "two_sided_open": true
   },
   "condor": {
     "parts": {
@@ -37,7 +40,9 @@
     }
   },
   "log_2": {},
-  "log_3": {},
+  "log_3": {
+    "two_sided_open": true
+  },
   "mototaxi_blue": {
     "parts": {
       "frontWheel": "Front Wheel",
@@ -45,11 +50,14 @@
       "rearRightWheel": "Right Rear Wheel"
     }
   },
-  "passenger_man": {},
+  "passenger_man": {
+    "two_sided_open": true
+  },
   "passenger_woman": {
     "drop": [
       "Compact passenger seat"
-    ]
+    ],
+    "two_sided_open": true
   },
   "pickup_4x4": {
     "parts": {
@@ -59,7 +67,9 @@
       "rearRightWheel": "rear_right_wheel"
     }
   },
-  "reed_boat": {},
+  "reed_boat": {
+    "two_sided_open": true
+  },
   "spectacled_bear": {
     "parts": {
       "head": "head",
@@ -75,7 +85,8 @@
       "frontRightWheel": "front_right_wheel",
       "rearLeftWheel": "rear_left_wheel",
       "rearRightWheel": "rear_right_wheel"
-    }
+    },
+    "two_sided_open": true
   },
   "train": {},
   "tunki_female": {
@@ -133,7 +144,8 @@
       "frontRightLeg": "front_right_leg",
       "backLeftLeg": "back_left_leg",
       "backRightLeg": "back_right_leg"
-    }
+    },
+    "two_sided_open": true
   },
   "sheep": {
     "parts": {
