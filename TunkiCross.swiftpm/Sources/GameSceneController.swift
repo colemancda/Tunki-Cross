@@ -47,8 +47,11 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
     @Published var gameState: GameState = .ready
     @Published private(set) var character: PlayableCharacter =
         PlayableCharacter(rawValue: UserDefaults.standard.string(forKey: "tunki_character") ?? "") ?? .tunkiMale
+    /// A different level at random each time the app opens (a `-tunki_level <name>` launch
+    /// argument picks one, for testing).
     @Published private(set) var level: GameLevel =
-        GameLevel(rawValue: UserDefaults.standard.string(forKey: "tunki_level") ?? "") ?? .andes
+        GameLevel(rawValue: UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)["tunki_level"] as? String ?? "")
+        ?? GameLevel.allCases.randomElement() ?? .andes
     
     private let cameraNode = SCNNode()
     /// Carries the sun along with the camera.
@@ -76,6 +79,8 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
     /// exactly on that tile when it ends.
     private var hop: (from: SIMD3<Float>, elapsed: Float)?
     private var isHopping: Bool { hop != nil }
+    /// A hit that came while the player was in the air: the hop lands first, then this plays out.
+    private var pendingHit: (() -> Void)?
 
     /// A tile a hop can land on. Every row is a grid of one-unit tiles: ground rows have fixed
     /// columns (in a river, a column is open water), and each log carries its own tiles, one per
@@ -178,6 +183,7 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         score = 0
         hop = nil
         queuedHop = nil
+        pendingHit = nil
         ride = nil
         scrollZ = 0
         condorAttacking = false
@@ -202,7 +208,6 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
     func selectLevel(_ next: GameLevel) {
         guard gameState == .ready, !condorAttacking, next != level else { return }
         level = next
-        UserDefaults.standard.set(next.rawValue, forKey: "tunki_level")
         resetGame()
     }
     
@@ -230,7 +235,7 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
     
     func handleHop(_ direction: HopDirection) {
         if case .gameOver = gameState { return }
-        if condorAttacking { return }
+        if condorAttacking || pendingHit != nil { return }
         
         if gameState == .ready {
             gameState = .playing
@@ -395,7 +400,14 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         }
         tunkiNode.position = SCNVector3(position.x, position.y, position.z)
         if ride != nil { playerWorldX = position.x }
-        if hop == nil { landed() }
+        if hop == nil {
+            if let pendingHit {
+                self.pendingHit = nil
+                pendingHit()
+            } else {
+                landed()
+            }
+        }
     }
     
     private func landed() {
@@ -490,24 +502,25 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
             if let walk {
                 let llama = SCNNode()
                 let body: SCNNode
-                let reach: Float
-                switch level.walker {
-                case .llama: body = factory.makeLlama(); reach = 0.9
-                case .jaguar: body = factory.makeJaguar(); reach = 1.4
-                case .seaLion: body = factory.makeSeaLion(); reach = 1.2
+                switch walk.walker {
+                case .llama: body = factory.makeLlama()
+                case .jaguar: body = factory.makeJaguar()
+                case .wildBoar: body = factory.makeWildBoar()
+                case .seaLion: body = factory.makeSeaLion()
+                case .horse: body = factory.makeHorse()
                 }
                 llama.addChildNode(body)
                 llama.position = SCNVector3(walk.startX, 0, 0)
                 llama.eulerAngles.y = walk.direction > 0 ? -.pi / 2 : .pi / 2
                 // About two thirds of a tile per stride, so faster animals step faster.
                 let stride = TimeInterval(min(max(0.65 / walk.speed, 0.4), 1.0))
-                if level.walker == .seaLion {
+                if walk.walker == .seaLion {
                     PartAnimator.flipperGallop(body, stride: stride)
                 } else {
                     PartAnimator.walk(body, stride: stride)
                 }
                 rowNode.addChildNode(llama)
-                record.llama = MovingEntity(node: llama, x: walk.startX, width: reach)
+                record.llama = MovingEntity(node: llama, x: walk.startX, width: walk.walker.reach)
             }
             
         case .incaStone(let boulders, let coinXs):
@@ -763,7 +776,7 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         lightFollowNode.position = SCNVector3(cameraNode.position.x - Self.cameraOffset.x, 0, cameraNode.position.z - Self.cameraOffset.z)
         
         // Check current row collisions & river physics
-        guard let currentRow = rows[playerGridZ] else { return }
+        guard pendingHit == nil, let currentRow = rows[playerGridZ] else { return }
         
         switch currentRow.lane {
         case .dirtRoad(let dir, _, _):
@@ -771,8 +784,10 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
                 // A vehicle's width is its length in tiles (VehicleKind.length); 0.25 is the Tunki's half-width.
                 let halfSpan = v.width * 0.5 + 0.25
                 if abs(playerWorldX - v.x) < halfSpan {
-                    flattenPlayer(alongX: dir)
-                    triggerGameOver(.trafficHit)
+                    hit { [self] in
+                        flattenPlayer(alongX: dir)
+                        triggerGameOver(.trafficHit)
+                    }
                     return
                 }
             }
@@ -780,11 +795,12 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         case .safeGrass:
             if let llama = currentRow.llama, abs(playerWorldX - llama.x) < llama.width * 0.5 + 0.25 {
                 // Hit on the side the llama came from, so the player falls over toward the other side.
-                knockOver(toward: llama.x < playerWorldX ? 1 : -1)
-                switch level.walker {
-                case .llama: triggerGameOver(.llamaKick)
-                case .jaguar: triggerGameOver(.jaguarPounce)
-                case .seaLion: triggerGameOver(.seaLionBump)
+                let side: Float = llama.x < playerWorldX ? 1 : -1
+                var reason = LossReason.llamaKick
+                if case .safeGrass(_, _, let walk?) = currentRow.lane { reason = walk.walker.lossReason }
+                hit { [self] in
+                    knockOver(toward: side)
+                    triggerGameOver(reason)
                 }
                 return
             }
@@ -809,13 +825,26 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         case .railway(let schedule):
             if let train = currentRow.train, !train.node.isHidden,
                abs(playerWorldX - train.x) < train.width * 0.5 + 0.25 {
-                flattenPlayer(alongX: schedule.direction)
-                triggerGameOver(.trainHit)
+                hit { [self] in
+                    flattenPlayer(alongX: schedule.direction)
+                    triggerGameOver(.trainHit)
+                }
                 return
             }
 
         default:
             break
+        }
+    }
+
+    /// Ends the run with `effect` (the knock-down and game over) now, or once the hop under way
+    /// lands, so a hop the player started always finishes.
+    private func hit(_ effect: @escaping () -> Void) {
+        if isHopping {
+            pendingHit = effect
+            queuedHop = nil
+        } else {
+            effect()
         }
     }
 
@@ -833,24 +862,25 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         condor.eulerAngles.y = -.pi / 4
         scene.rootNode.addChildNode(condor)
         
-        // Rapid wing flaps
+        // Slow, heavy wing beats
         if let lw = condor.childNode(withName: "leftWing", recursively: true),
            let rw = condor.childNode(withName: "rightWing", recursively: true) {
             let flapL = SCNAction.repeatForever(.sequence([
-                .rotateTo(x: 0, y: 0, z: 0.45, duration: 0.12),
-                .rotateTo(x: 0, y: 0, z: -0.35, duration: 0.12)
+                .rotateTo(x: 0, y: 0, z: 0.45, duration: 0.26),
+                .rotateTo(x: 0, y: 0, z: -0.35, duration: 0.26)
             ]))
             let flapR = SCNAction.repeatForever(.sequence([
-                .rotateTo(x: 0, y: 0, z: -0.45, duration: 0.12),
-                .rotateTo(x: 0, y: 0, z: 0.35, duration: 0.12)
+                .rotateTo(x: 0, y: 0, z: -0.45, duration: 0.26),
+                .rotateTo(x: 0, y: 0, z: 0.35, duration: 0.26)
             ]))
             lw.runAction(flapL)
             rw.runAction(flapR)
         }
         
-        let swoopIn = SCNAction.move(to: SCNVector3(targetPos.x, 0.55, targetPos.z), duration: 0.38)
+        let swoopIn = SCNAction.move(to: SCNVector3(targetPos.x, 0.55, targetPos.z), duration: 0.85)
         swoopIn.timingMode = .easeIn
-        let flyAway = SCNAction.move(to: SCNVector3(targetPos.x - 9.0, 10.0, targetPos.z + 9.0), duration: 0.45)
+        let flyAway = SCNAction.move(to: SCNVector3(targetPos.x - 9.0, 10.0, targetPos.z + 9.0), duration: 1.1)
+        flyAway.timingMode = .easeIn
         
         condor.runAction(swoopIn) { [weak self] in
             Task { @MainActor in
@@ -1014,8 +1044,8 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         hop = nil
         queuedHop = nil
         switch reason {
-        case .trafficHit, .trainHit, .jaguarPounce, .seaLionBump: SoundPlayer.shared.play(.hit)
-        case .llamaKick: SoundPlayer.shared.play(.kick)
+        case .trafficHit, .trainHit, .jaguarPounce, .seaLionBump, .boarCharge: SoundPlayer.shared.play(.hit)
+        case .llamaKick, .horseKick: SoundPlayer.shared.play(.kick)
         case .drowned, .driftedOffScreen: SoundPlayer.shared.play(.splash)
         case .condorSnatch: break // the screech already played as it grabbed the player
         }
