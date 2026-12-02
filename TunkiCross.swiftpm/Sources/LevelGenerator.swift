@@ -13,7 +13,8 @@ struct LevelGenerator {
     }
     
     mutating func generateRow(z: Int) -> LaneType {
-        if DebugOptions.featureTest && (4...7).contains(z) {
+        if DebugOptions.featureTest && (4...8).contains(z) {
+            if z == 8 { return makeRailway(difficulty: 0) }
             return z <= 5 ? makePasture(difficulty: 0) : makeIncaStone(z: z)
         }
         
@@ -30,33 +31,22 @@ struct LevelGenerator {
         let difficulty = min(Float(z) / 140.0, 1.0)
         let biomePhase = (z / 35) % 3 // 0 = Cloud Forest, 1 = Highway & River, 2 = Inca Ruins
         
-        let roll = Int.random(in: 0..<100)
+        // Shares in percent. Early rows lean safe; the safe share shrinks as the run goes on and
+        // hazards take its place. Railways start a little way in and grow more common.
+        let safeShare = [45, 22, 35][biomePhase] + Int((1 - difficulty) * 18)
+        let railShare = z < 12 ? 0 : 6 + Int(difficulty * 8)
+        let roadPartOfRest: Float = [0.6, 0.55, 0.62][biomePhase]
+        let roadShare = Int(Float(100 - safeShare - railShare) * roadPartOfRest)
         
-        switch biomePhase {
-        case 0: // Cloud Forest Heavy
-            if roll < 45 {
-                return makeSafeGrass(z: z)
-            } else if roll < 78 {
-                return makeDirtRoad(difficulty: difficulty)
-            } else {
-                return makeMountainRiver(difficulty: difficulty)
-            }
-        case 1: // Highway & Mountain Streams
-            if roll < 22 {
-                return makeSafeGrass(z: z)
-            } else if roll < 65 {
-                return makeDirtRoad(difficulty: difficulty)
-            } else {
-                return makeMountainRiver(difficulty: difficulty)
-            }
-        default: // Inca Terraces
-            if roll < 35 {
-                return makeIncaStone(z: z)
-            } else if roll < 75 {
-                return makeDirtRoad(difficulty: difficulty)
-            } else {
-                return makeMountainRiver(difficulty: difficulty)
-            }
+        let roll = Int.random(in: 0..<100)
+        if roll < safeShare {
+            return biomePhase == 2 ? makeIncaStone(z: z) : makeSafeGrass(z: z)
+        } else if roll < safeShare + railShare {
+            return makeRailway(difficulty: difficulty)
+        } else if roll < safeShare + railShare + roadShare {
+            return makeDirtRoad(difficulty: difficulty)
+        } else {
+            return makeMountainRiver(difficulty: difficulty)
         }
     }
     
@@ -128,25 +118,51 @@ struct LevelGenerator {
         return .incaStone(boulders: boulders, coins: coins)
     }
     
+    /// One travel direction and one speed for the whole lane, so vehicles never meet. Traffic comes
+    /// in cycles round the loop: a group of 1–4 vehicles close together, then a wider gap. Groups
+    /// grow and gaps shrink as the run goes on.
     private func makeDirtRoad(difficulty: Float) -> LaneType {
         let dir: Float = Bool.random() ? 1.0 : -1.0
         let baseSpeed = Float.random(in: 2.4...4.2) + difficulty * 3.2
-        let count = Int.random(in: 3...4)
-        let spacing: Float = 2 * Self.laneHalfSpan / Float(count)
-        let offset = Float.random(in: 0..<spacing)
+        let span = 2 * Self.laneHalfSpan
+        let largestGroup = 2 + Int((difficulty * 2).rounded())
         
         var vehicles: [VehicleSpawn] = []
-        for i in 0..<count {
-            let isCombi = Bool.random()
-            vehicles.append(
-                VehicleSpawn(
-                    startX: -Self.laneHalfSpan + offset + Float(i) * spacing,
-                    width: isCombi ? 3 : 2,
-                    isCombi: isCombi
-                )
-            )
+        var x: Float = 0
+        while x < span {
+            var group: [VehicleSpawn] = []
+            var end = x
+            for _ in 0..<Int.random(in: 1...largestGroup) {
+                let isCombi = Bool.random()
+                let slot: Float = isCombi ? 3 : 2
+                group.append(VehicleSpawn(startX: end + slot / 2, width: Int(slot), isCombi: isCombi))
+                end += slot + Float.random(in: 0.6...1.6)
+            }
+            let gap = Float.random(in: 5...9) - difficulty * 2
+            // The last group must leave a full gap before the loop wraps round to the first.
+            if !vehicles.isEmpty && end + gap > span { break }
+            vehicles += group
+            x = end + gap
+        }
+        let offset = Float.random(in: 0..<span)
+        vehicles = vehicles.map {
+            VehicleSpawn(startX: Self.wrapped($0.startX + offset), width: $0.width, isCombi: $0.isCombi)
         }
         return .dirtRoad(direction: dir, speed: baseSpeed, vehicles: vehicles)
+    }
+    
+    /// Trains come round more often as the run goes on.
+    private func makeRailway(difficulty: Float) -> LaneType {
+        let period = Float.random(in: 6...8.5) - difficulty * 2
+        return .railway(TrainSchedule(direction: Bool.random() ? 1 : -1, period: period, phase: Float.random(in: 0..<period)))
+    }
+    
+    /// A position on the lane loop, -laneHalfSpan..<laneHalfSpan.
+    private static func wrapped(_ x: Float) -> Float {
+        let span = 2 * laneHalfSpan
+        var v = x.truncatingRemainder(dividingBy: span)
+        if v < 0 { v += span }
+        return v - laneHalfSpan
     }
     
     private mutating func makeMountainRiver(difficulty: Float) -> LaneType {
