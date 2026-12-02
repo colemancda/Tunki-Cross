@@ -2,6 +2,8 @@ import Foundation
 
 struct LevelGenerator {
     static let halfWidth = 6 // Playable X range: -6...6
+    /// Traffic and logs loop over -laneHalfSpan...laneHalfSpan, wide enough to wrap off-screen on wide displays.
+    static let laneHalfSpan: Float = 18
     private var previousRiverDirection: Float = 1.0
     private var previousSafeOpenTiles: Set<Int> = Set(-6...6)
     
@@ -105,8 +107,8 @@ struct LevelGenerator {
     private func makeDirtRoad(difficulty: Float) -> LaneType {
         let dir: Float = Bool.random() ? 1.0 : -1.0
         let baseSpeed = Float.random(in: 2.4...4.2) + difficulty * 3.2
-        let count = Int.random(in: 2...3)
-        let spacing: Float = 22.0 / Float(count)
+        let count = Int.random(in: 3...4)
+        let spacing: Float = 2 * Self.laneHalfSpan / Float(count)
         let offset = Float.random(in: 0..<spacing)
         
         var vehicles: [VehicleSpawn] = []
@@ -114,7 +116,7 @@ struct LevelGenerator {
             let isCombi = Bool.random()
             vehicles.append(
                 VehicleSpawn(
-                    startX: -11.0 + offset + Float(i) * spacing,
+                    startX: -Self.laneHalfSpan + offset + Float(i) * spacing,
                     width: isCombi ? 3 : 2,
                     isCombi: isCombi
                 )
@@ -129,15 +131,15 @@ struct LevelGenerator {
         previousRiverDirection = dir
         
         let speed = Float.random(in: 1.8...3.0) + difficulty * 2.0
-        let count = Int.random(in: 3...4)
-        let spacing: Float = 22.0 / Float(count)
+        let count = Int.random(in: 5...6)
+        let spacing: Float = 2 * Self.laneHalfSpan / Float(count)
         let offset = Float.random(in: 0..<spacing)
         
         var logs: [LogSpawn] = []
         for i in 0..<count {
             logs.append(
                 LogSpawn(
-                    startX: -11.0 + offset + Float(i) * spacing,
+                    startX: -Self.laneHalfSpan + offset + Float(i) * spacing,
                     length: Bool.random() ? 3 : 2
                 )
             )
