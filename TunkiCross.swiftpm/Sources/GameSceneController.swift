@@ -66,9 +66,14 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
     // Camera: fixed isometric offset from the point it looks at; the look point sits ahead of and
     // left of the player so the Tunki lands centred in the lower part of the screen.
     private static let cameraOffset = SCNVector3(7.5, 11.5, 8.5)
-    private static let lookAhead = (x: Float(-2.0), z: Float(-2.3))
-    /// Half the screen width in world units, the same on every screen shape (13-tile play area plus a margin).
-    private static let viewHalfWidth: CGFloat = 7.0
+    private static let lookAhead = (x: Float(-1.0), z: Float(-2.2))
+    /// Half the screen width in world units: about eight tiles across, close in like Crossy Road.
+    /// The camera follows the player sideways to keep the lane edges in view.
+    private static let viewHalfWidth: CGFloat = 4.0
+    /// Half the screen height in world units at least, so landscape screens still see the road ahead.
+    private static let minViewHalfHeight: CGFloat = 4.0
+    /// How much of the player's sideways move the camera follows.
+    private static let followX: Float = 0.75
     private let rowsAhead = 16
     
     override init() {
@@ -103,7 +108,7 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         sunLight.shadowMode = .deferred
         sunLight.shadowSampleCount = 4
         sunLight.automaticallyAdjustsShadowProjection = false
-        sunLight.orthographicScale = 16
+        sunLight.orthographicScale = 12
         sunLight.shadowMapSize = CGSize(width: 2048, height: 2048)
         sunLight.zNear = 1
         sunLight.zFar = 60
@@ -412,9 +417,18 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
     // MARK: - Per-Frame Update Loop
     
     nonisolated func renderer(_ renderer: SCNSceneRenderer, updateAtTime time: TimeInterval) {
+        let viewport = renderer.currentViewport.size
         Task { @MainActor in
+            self.fitCamera(to: viewport)
             self.stepSimulation(time: time)
         }
+    }
+    
+    /// Zooms to `viewHalfWidth`, or wider on screens too wide for that to show `minViewHalfHeight`.
+    private func fitCamera(to size: CGSize) {
+        guard size.width > 0, size.height > 0, let camera = cameraNode.camera else { return }
+        let scale = max(Self.viewHalfWidth, Self.minViewHalfHeight * size.width / size.height)
+        if camera.orthographicScale != scale { camera.orthographicScale = scale }
     }
     
     /// Camera position that frames a player standing at (x, z).
@@ -472,7 +486,7 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         }
         
         // Smooth camera follow
-        let target = Self.cameraPosition(lookingAtX: playerWorldX * 0.45, z: Float(-maxZReached))
+        let target = Self.cameraPosition(lookingAtX: playerWorldX * Self.followX, z: Float(-maxZReached))
         let targetCamZ = target.z
         let targetCamX = target.x
         cameraNode.position.z += (targetCamZ - cameraNode.position.z) * min(1.0, dt * 6.0)
