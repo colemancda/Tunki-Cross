@@ -1,0 +1,496 @@
+import SceneKit
+import SwiftUI
+
+private final class MovingEntity {
+    let node: SCNNode
+    var x: Float
+    let width: Float
+    
+    init(node: SCNNode, x: Float, width: Float) {
+        self.node = node
+        self.x = x
+        self.width = width
+    }
+}
+
+private final class RowRecord {
+    let z: Int
+    let lane: LaneType
+    let rootNode: SCNNode
+    var vehicles: [MovingEntity] = []
+    var logs: [MovingEntity] = []
+    var coins: [Int: SCNNode] = [:]
+    
+    init(z: Int, lane: LaneType, rootNode: SCNNode) {
+        self.z = z
+        self.lane = lane
+        self.rootNode = rootNode
+    }
+}
+
+@MainActor
+final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDelegate {
+    let scene = SCNScene()
+    
+    @Published var score: Int = 0
+    @Published var coins: Int = UserDefaults.standard.integer(forKey: "tunki_coins")
+    @Published var gameState: GameState = .ready
+    
+    private let cameraNode = SCNNode()
+    private var tunkiNode = SCNNode()
+    private var levelGen = LevelGenerator()
+    private var rows: [Int: RowRecord] = [:]
+    
+    // Grid & Player State
+    private var playerGridX: Int = 0
+    private var playerGridZ: Int = 0
+    private var playerWorldX: Float = 0.0
+    private var maxZReached: Int = 0
+    private var isHopping: Bool = false
+    private var queuedHop: HopDirection?
+    
+    // Timing & Condor Idle Penalty
+    private var lastUpdateTime: TimeInterval?
+    private var idleTimer: TimeInterval = 0
+    private var condorAttacking: Bool = false
+    private let maxIdleSeconds: TimeInterval = 7.0
+    
+    override init() {
+        super.init()
+        setupEnvironment()
+        resetGame()
+    }
+    
+    private func setupEnvironment() {
+        scene.background.contents = PlatformColor(red: 0.62, green: 0.84, blue: 0.94, alpha: 1.0)
+        scene.fogColor = PlatformColor(red: 0.62, green: 0.84, blue: 0.94, alpha: 1.0)
+        scene.fogStartDistance = 20
+        scene.fogEndDistance = 30
+        
+        // Orthographic Isometric Camera
+        let camera = SCNCamera()
+        camera.usesOrthographicProjection = true
+        camera.orthographicScale = 7.5
+        camera.zNear = 1
+        camera.zFar = 60
+        cameraNode.camera = camera
+        cameraNode.position = SCNVector3(7.5, 11.5, 8.5)
+        cameraNode.look(at: SCNVector3(0, 0, -2.5))
+        scene.rootNode.addChildNode(cameraNode)
+        
+        // Directional Key Light
+        let sunLight = SCNLight()
+        sunLight.type = .directional
+        sunLight.intensity = 1150
+        sunLight.castsShadow = true
+        sunLight.shadowMode = .deferred
+        sunLight.shadowSampleCount = 4
+        let sunNode = SCNNode()
+        sunNode.light = sunLight
+        sunNode.eulerAngles = SCNVector3(-Float.pi / 3, Float.pi / 5, 0)
+        scene.rootNode.addChildNode(sunNode)
+        
+        // Ambient Fill
+        let ambient = SCNLight()
+        ambient.type = .ambient
+        ambient.intensity = 480
+        ambient.color = PlatformColor(red: 0.72, green: 0.85, blue: 0.92, alpha: 1.0)
+        let ambientNode = SCNNode()
+        ambientNode.light = ambient
+        scene.rootNode.addChildNode(ambientNode)
+    }
+    
+    func resetGame() {
+        rows.values.forEach { $0.rootNode.removeFromParentNode() }
+        rows.removeAll()
+        tunkiNode.removeFromParentNode()
+        scene.rootNode.childNode(withName: "activeCondor", recursively: false)?.removeFromParentNode()
+        
+        levelGen.reset()
+        playerGridX = 0
+        playerGridZ = 0
+        playerWorldX = 0
+        maxZReached = 0
+        score = 0
+        isHopping = false
+        queuedHop = nil
+        idleTimer = 0
+        condorAttacking = false
+        lastUpdateTime = nil
+        gameState = .ready
+        
+        tunkiNode = VoxelAssetFactory.shared.makeTunki()
+        tunkiNode.position = SCNVector3(0, 0, 0)
+        scene.rootNode.addChildNode(tunkiNode)
+        
+        cameraNode.position = SCNVector3(7.5, 11.5, 8.5)
+        
+        for z in -6...22 {
+            spawnRow(z: z)
+        }
+    }
+    
+    // MARK: - Input & Hop Execution
+    
+    func handleHop(_ direction: HopDirection) {
+        if case .gameOver = gameState { return }
+        if condorAttacking { return }
+        
+        if gameState == .ready {
+            gameState = .playing
+        }
+        
+        if isHopping {
+            queuedHop = direction
+            return
+        }
+        
+        executeHop(direction)
+    }
+    
+    private func executeHop(_ direction: HopDirection) {
+        let baseGridX = Int(round(playerWorldX))
+        var targetX = baseGridX
+        var targetZ = playerGridZ
+        var yaw: Float = 0
+        
+        switch direction {
+        case .forward:
+            targetZ += 1
+            yaw = 0
+        case .backward:
+            targetZ -= 1
+            yaw = .pi
+        case .left:
+            targetX -= 1
+            yaw = .pi / 2
+        case .right:
+            targetX += 1
+            yaw = -.pi / 2
+        }
+        
+        // Check lateral bounds
+        guard abs(targetX) <= LevelGenerator.halfWidth else { return }
+        
+        // Check static obstacles (trees / boulders)
+        if let targetRow = rows[targetZ] {
+            switch targetRow.lane {
+            case .safeGrass(let trees, _):
+                if trees.contains(targetX) { return }
+            case .incaStone(let boulders, _):
+                if boulders.contains(targetX) { return }
+            default:
+                break
+            }
+        }
+        
+        // Backtracking too far behind max progress triggers the Andean Condor
+        if targetZ <= maxZReached - 3 {
+            triggerCondorAttack()
+            return
+        }
+        
+        isHopping = true
+        idleTimer = 0
+        playerGridX = targetX
+        playerGridZ = targetZ
+        playerWorldX = Float(targetX)
+        
+        if targetZ > maxZReached {
+            maxZReached = targetZ
+            score = maxZReached
+        }
+        
+        // Ensure forward rows exist and prune old rows behind camera
+        for z in (playerGridZ - 6)...(playerGridZ + 22) where rows[z] == nil {
+            spawnRow(z: z)
+        }
+        for z in rows.keys where z < playerGridZ - 8 {
+            rows[z]?.rootNode.removeFromParentNode()
+            rows.removeValue(forKey: z)
+        }
+        
+        // Animate Tunki hop arc + wing flap
+        let duration: TimeInterval = 0.13
+        tunkiNode.eulerAngles.y = yaw
+        
+        if let leftWing = tunkiNode.childNode(withName: "leftWing", recursively: true),
+           let rightWing = tunkiNode.childNode(withName: "rightWing", recursively: true) {
+            let flapUp = SCNAction.rotateTo(x: 0, y: 0, z: 0.65, duration: duration * 0.5)
+            let flapDown = SCNAction.rotateTo(x: 0, y: 0, z: 0, duration: duration * 0.5)
+            leftWing.runAction(.sequence([flapUp, flapDown]))
+            
+            let rUp = SCNAction.rotateTo(x: 0, y: 0, z: -0.65, duration: duration * 0.5)
+            let rDown = SCNAction.rotateTo(x: 0, y: 0, z: 0, duration: duration * 0.5)
+            rightWing.runAction(.sequence([rUp, rDown]))
+        }
+        
+        let moveXZ = SCNAction.move(to: SCNVector3(Float(targetX), 0, Float(-targetZ)), duration: duration)
+        let jumpUp = SCNAction.moveBy(x: 0, y: 0.52, z: 0, duration: duration * 0.5)
+        jumpUp.timingMode = .easeOut
+        let jumpDown = SCNAction.moveBy(x: 0, y: -0.52, z: 0, duration: duration * 0.5)
+        jumpDown.timingMode = .easeIn
+        let arc = SCNAction.sequence([jumpUp, jumpDown])
+        
+        tunkiNode.runAction(.group([moveXZ, arc])) { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                self.isHopping = false
+                self.collectCoinIfPresent()
+                if let next = self.queuedHop {
+                    self.queuedHop = nil
+                    self.executeHop(next)
+                }
+            }
+        }
+    }
+    
+    // MARK: - Row Spawning
+    
+    private func spawnRow(z: Int) {
+        let lane = z < 0 ? LaneType.safeGrass(trees: Set(-6...6), coins: []) : levelGen.generateRow(z: z)
+        let rowNode = SCNNode()
+        rowNode.position = SCNVector3(0, 0, Float(-z))
+        let record = RowRecord(z: z, lane: lane, rootNode: rowNode)
+        
+        let factory = VoxelAssetFactory.shared
+        
+        // Build ground strip + out-of-bounds cliff walls
+        let groundHex: UInt32
+        let groundY: Float
+        switch lane {
+        case .safeGrass:
+            groundHex = (z % 2 == 0) ? 0x7CB342 : 0x689F38
+            groundY = -0.15
+        case .incaStone:
+            groundHex = (z % 2 == 0) ? 0x9E9E9E : 0x8D8D8D
+            groundY = -0.15
+        case .dirtRoad:
+            groundHex = 0x8D6E63
+            groundY = -0.18
+        case .mountainRiver:
+            groundHex = 0x29B6F6
+            groundY = -0.32
+        }
+        
+        let stripGeom = SCNBox(width: 27, height: 0.3, length: 1.0, chamferRadius: 0)
+        stripGeom.materials = [factory.material(hex: groundHex)]
+        let stripNode = SCNNode(geometry: stripGeom)
+        stripNode.position = SCNVector3(0, groundY, 0)
+        rowNode.addChildNode(stripNode)
+        
+        // Side border cliffs
+        for side in [-1, 1] {
+            for offset in 7...11 {
+                let cliff = factory.makeBoulder()
+                cliff.position = SCNVector3(Float(side * offset), 0, 0)
+                rowNode.addChildNode(cliff)
+            }
+        }
+        
+        switch lane {
+        case .safeGrass(let trees, let coinXs):
+            for tx in trees {
+                let tree = factory.makeTree()
+                tree.position = SCNVector3(Float(tx), 0, 0)
+                rowNode.addChildNode(tree)
+            }
+            addCoins(coinXs, to: record)
+            
+        case .incaStone(let boulders, let coinXs):
+            for bx in boulders {
+                let boulder = factory.makeBoulder()
+                boulder.position = SCNVector3(Float(bx), 0, 0)
+                rowNode.addChildNode(boulder)
+            }
+            addCoins(coinXs, to: record)
+            
+        case .dirtRoad(let dir, _, let spawns):
+            for spawn in spawns {
+                let vNode = spawn.isCombi ? factory.makeCombi(direction: dir) : factory.makeMototaxi(direction: dir)
+                vNode.position = SCNVector3(spawn.startX, 0, 0)
+                rowNode.addChildNode(vNode)
+                record.vehicles.append(MovingEntity(node: vNode, x: spawn.startX, width: Float(spawn.width)))
+            }
+            
+        case .mountainRiver(_, _, let spawns):
+            for spawn in spawns {
+                let lNode = factory.makeLog(length: spawn.length)
+                lNode.position = SCNVector3(spawn.startX, 0, 0)
+                rowNode.addChildNode(lNode)
+                record.logs.append(MovingEntity(node: lNode, x: spawn.startX, width: Float(spawn.length)))
+            }
+        }
+        
+        scene.rootNode.addChildNode(rowNode)
+        rows[z] = record
+    }
+    
+    private func addCoins(_ coinXs: Set<Int>, to record: RowRecord) {
+        for cx in coinXs {
+            let coin = VoxelAssetFactory.shared.makeCoin()
+            coin.position = SCNVector3(Float(cx), 0, 0)
+            coin.runAction(.repeatForever(.rotateBy(x: 0, y: .pi * 2, z: 0, duration: 2.0)))
+            record.rootNode.addChildNode(coin)
+            record.coins[cx] = coin
+        }
+    }
+    
+    private func collectCoinIfPresent() {
+        guard let row = rows[playerGridZ], let coinNode = row.coins[playerGridX] else { return }
+        coinNode.removeFromParentNode()
+        row.coins.removeValue(forKey: playerGridX)
+        coins += 1
+        UserDefaults.standard.set(coins, forKey: "tunki_coins")
+    }
+    
+    // MARK: - Per-Frame Update Loop
+    
+    nonisolated func renderer(_ renderer: SCNSceneRenderer, updateAtTime time: TimeInterval) {
+        Task { @MainActor in
+            self.stepSimulation(time: time)
+        }
+    }
+    
+    private func stepSimulation(time: TimeInterval) {
+        let dt: Float
+        if let last = lastUpdateTime {
+            dt = min(Float(time - last), 0.05)
+        } else {
+            dt = 0.016
+        }
+        lastUpdateTime = time
+        
+        // Update moving traffic & logs
+        for record in rows.values {
+            switch record.lane {
+            case .dirtRoad(let dir, let speed, _):
+                for v in record.vehicles {
+                    v.x += dir * speed * dt
+                    if dir > 0 && v.x > 12.0 { v.x = -12.0 }
+                    if dir < 0 && v.x < -12.0 { v.x = 12.0 }
+                    v.node.position.x = v.x
+                }
+            case .mountainRiver(let dir, let speed, _):
+                for l in record.logs {
+                    l.x += dir * speed * dt
+                    if dir > 0 && l.x > 12.0 { l.x = -12.0 }
+                    if dir < 0 && l.x < -12.0 { l.x = 12.0 }
+                    l.node.position.x = l.x
+                }
+            default:
+                break
+            }
+        }
+        
+        guard gameState == .playing, !condorAttacking else { return }
+        
+        // Idle timer -> Andean Condor swoop
+        idleTimer += TimeInterval(dt)
+        if idleTimer >= maxIdleSeconds {
+            triggerCondorAttack()
+            return
+        }
+        
+        // Smooth camera follow
+        let targetCamZ = Float(-maxZReached) + 8.5
+        let targetCamX = playerWorldX * 0.45 + 7.5
+        cameraNode.position.z += (targetCamZ - cameraNode.position.z) * min(1.0, dt * 6.0)
+        cameraNode.position.x += (targetCamX - cameraNode.position.x) * min(1.0, dt * 5.0)
+        
+        // Check current row collisions & river physics
+        guard let currentRow = rows[playerGridZ] else { return }
+        
+        switch currentRow.lane {
+        case .dirtRoad:
+            for v in currentRow.vehicles {
+                let halfSpan = (v.width * 0.5) + 0.28
+                if abs(playerWorldX - v.x) < halfSpan {
+                    tunkiNode.scale = SCNVector3(1.35, 0.12, 1.35)
+                    triggerGameOver(.trafficHit)
+                    return
+                }
+            }
+            
+        case .mountainRiver(let dir, let speed, _):
+            if !isHopping {
+                var onLog = false
+                for l in currentRow.logs {
+                    if abs(playerWorldX - l.x) <= (l.width * 0.5) + 0.15 {
+                        onLog = true
+                        break
+                    }
+                }
+                
+                if onLog {
+                    playerWorldX += dir * speed * dt
+                    tunkiNode.position.x = playerWorldX
+                    if abs(playerWorldX) > Float(LevelGenerator.halfWidth) + 0.4 {
+                        triggerGameOver(.driftedOffScreen)
+                    }
+                } else {
+                    tunkiNode.runAction(.moveBy(x: 0, y: -0.45, z: 0, duration: 0.2))
+                    triggerGameOver(.drowned)
+                }
+            }
+            
+        default:
+            break
+        }
+    }
+    
+    // MARK: - Andean Condor Idle / Backtrack Penalty
+    
+    private func triggerCondorAttack() {
+        guard !condorAttacking else { return }
+        condorAttacking = true
+        
+        let condor = VoxelAssetFactory.shared.makeAndeanCondor()
+        condor.name = "activeCondor"
+        let targetPos = tunkiNode.position
+        condor.position = SCNVector3(targetPos.x + 8.0, 9.5, targetPos.z - 8.0)
+        condor.eulerAngles.y = -.pi / 4
+        scene.rootNode.addChildNode(condor)
+        
+        // Rapid wing flaps
+        if let lw = condor.childNode(withName: "leftWing", recursively: true),
+           let rw = condor.childNode(withName: "rightWing", recursively: true) {
+            let flapL = SCNAction.repeatForever(.sequence([
+                .rotateTo(x: 0, y: 0, z: 0.45, duration: 0.12),
+                .rotateTo(x: 0, y: 0, z: -0.35, duration: 0.12)
+            ]))
+            let flapR = SCNAction.repeatForever(.sequence([
+                .rotateTo(x: 0, y: 0, z: -0.45, duration: 0.12),
+                .rotateTo(x: 0, y: 0, z: 0.35, duration: 0.12)
+            ]))
+            lw.runAction(flapL)
+            rw.runAction(flapR)
+        }
+        
+        let swoopIn = SCNAction.move(to: SCNVector3(targetPos.x, 0.55, targetPos.z), duration: 0.38)
+        swoopIn.timingMode = .easeIn
+        let flyAway = SCNAction.move(to: SCNVector3(targetPos.x - 9.0, 10.0, targetPos.z + 9.0), duration: 0.45)
+        
+        condor.runAction(swoopIn) { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                // Grab Tunki in talons and carry off
+                self.tunkiNode.removeFromParentNode()
+                self.tunkiNode.position = SCNVector3(0, -0.35, 0)
+                condor.addChildNode(self.tunkiNode)
+                
+                condor.runAction(flyAway) {
+                    Task { @MainActor in
+                        condor.removeFromParentNode()
+                        self.triggerGameOver(.condorSnatch)
+                    }
+                }
+            }
+        }
+    }
+    
+    private func triggerGameOver(_ reason: LossReason) {
+        if case .gameOver = gameState { return }
+        gameState = .gameOver(reason: reason)
+    }
+}
