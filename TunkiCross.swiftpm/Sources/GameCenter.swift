@@ -1,3 +1,4 @@
+#if canImport(GameKit)
 import Observation
 import GameKit
 import SwiftUI
@@ -245,4 +246,5 @@ private final class DashboardCloser: NSObject, GKGameCenterControllerDelegate {
 }
 #else
 typealias PlatformViewController = NSViewController
+#endif
 #endif
