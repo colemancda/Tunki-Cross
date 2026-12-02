@@ -27,7 +27,7 @@ enum PlayableCharacter: String, CaseIterable, Identifiable {
         case .capybara: return "Capybara"
         case .humboldtPenguin: return "Humboldt Penguin"
         case .anuje: return "Añuje"
-        case .cuy: return "Cuy"
+        case .cuy: return "Guinea Pig"
         }
     }
     
