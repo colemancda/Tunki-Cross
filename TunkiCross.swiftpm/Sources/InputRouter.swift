@@ -54,10 +54,17 @@ enum InputStyle: Equatable {
 
 /// Turns game controller buttons into hops and menu commands, and tracks which kind of input is
 /// connected. Keys are bound in the SwiftUI view with keyboard shortcuts.
+/// On Apple TV the focus engine moves through the menus with the Siri Remote and controllers, so
+/// there their pads, sticks and select buttons only steer hops while a run is on.
 @MainActor
 final class InputRouter: ObservableObject {
     var onHop: ((HopDirection) -> Void)?
     var onCommand: ((MenuCommand) -> Void)?
+    /// Whether the title screen or the game-over card is up.
+    var menuIsOpen: (() -> Bool)?
+
+    /// Controller presses before this time are ignored: the press that hit a menu button.
+    private var quietUntil = Date.distantPast
 
     @Published private(set) var style: InputStyle = .touch
 
@@ -79,6 +86,22 @@ final class InputRouter: ObservableObject {
 
     func emit(_ command: MenuCommand) {
         onCommand?(command)
+    }
+
+    /// Ignores controller presses for a moment, so the press that hit a menu button (the remote's
+    /// click, a controller's A) does not also hop once the run starts.
+    func holdOff() {
+        quietUntil = Date().addingTimeInterval(0.3)
+    }
+
+    /// Whether a controller's pad, stick or select button should act now.
+    private var steersFromController: Bool {
+        guard Date() >= quietUntil else { return false }
+        #if os(tvOS)
+        return !(menuIsOpen?() ?? false)
+        #else
+        return true
+        #endif
     }
 
     // MARK: - GameController Support
@@ -113,25 +136,42 @@ final class InputRouter: ObservableObject {
     }
 
     private func bind(controller: GCController) {
-        guard let gamepad = controller.extendedGamepad else { return }
-
-        func onPress(_ button: GCControllerButtonInput?, _ action: @escaping @MainActor (InputRouter) -> Void) {
+        func onPress(_ button: GCControllerButtonInput?, steers: Bool = false,
+                     _ action: @escaping @MainActor (InputRouter) -> Void) {
             button?.pressedChangedHandler = { [weak self] _, _, pressed in
                 guard pressed else { return }
                 Task { @MainActor in
-                    guard let self else { return }
+                    guard let self, !steers || self.steersFromController else { return }
                     action(self)
                 }
             }
         }
 
-        onPress(gamepad.dpad.up) { $0.emit(.forward) }
-        onPress(gamepad.dpad.down) { $0.emit(.backward) }
-        onPress(gamepad.dpad.left) { $0.emit(.left) }
-        onPress(gamepad.dpad.right) { $0.emit(.right) }
+        guard let gamepad = controller.extendedGamepad else {
+            // The Siri Remote: swipes or clicks on the edges of its touch surface hop, a click or
+            // Play/Pause hops forward. In the menus the focus engine has them.
+            guard let remote = controller.microGamepad else { return }
+            remote.reportsAbsoluteDpadValues = false
+            remote.allowsRotation = false
+            onPress(remote.dpad.up, steers: true) { $0.emit(.forward) }
+            onPress(remote.dpad.down, steers: true) { $0.emit(.backward) }
+            onPress(remote.dpad.left, steers: true) { $0.emit(.left) }
+            onPress(remote.dpad.right, steers: true) { $0.emit(.right) }
+            onPress(remote.buttonA, steers: true) { $0.emit(.confirm) }
+            onPress(remote.buttonX, steers: true) { $0.emit(.confirm) }
+            return
+        }
 
-        onPress(gamepad.buttonA) { $0.emit(.confirm) }
-        onPress(gamepad.buttonMenu) { $0.emit(.confirm) }
+        onPress(gamepad.dpad.up, steers: true) { $0.emit(.forward) }
+        onPress(gamepad.dpad.down, steers: true) { $0.emit(.backward) }
+        onPress(gamepad.dpad.left, steers: true) { $0.emit(.left) }
+        onPress(gamepad.dpad.right, steers: true) { $0.emit(.right) }
+
+        onPress(gamepad.buttonA, steers: true) { $0.emit(.confirm) }
+        #if !os(tvOS)
+        // On Apple TV the Menu button goes back to the Home screen.
+        onPress(gamepad.buttonMenu, steers: true) { $0.emit(.confirm) }
+        #endif
         onPress(gamepad.leftShoulder) { $0.emit(.previousCharacter) }
         onPress(gamepad.rightShoulder) { $0.emit(.nextCharacter) }
         onPress(gamepad.leftTrigger) { $0.emit(.previousLevel) }
@@ -144,6 +184,11 @@ final class InputRouter: ObservableObject {
         gamepad.leftThumbstick.valueChangedHandler = { [weak self] _, xValue, yValue in
             Task { @MainActor in
                 guard let self else { return }
+                guard self.steersFromController else {
+                    self.stickXEngaged = false
+                    self.stickYEngaged = false
+                    return
+                }
                 let engage: Float = 0.58
                 let reset: Float = 0.25
 
