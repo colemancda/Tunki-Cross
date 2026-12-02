@@ -496,14 +496,14 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
             addCoins(coinXs, to: record)
             if let walk {
                 let llama = SCNNode()
-                let body = factory.makeLlama()
+                let body = level == .amazon ? factory.makeJaguar() : factory.makeLlama()
                 llama.addChildNode(body)
                 llama.position = SCNVector3(walk.startX, 0, 0)
                 llama.eulerAngles.y = walk.direction > 0 ? -.pi / 2 : .pi / 2
                 // About two thirds of a tile per stride, so faster llamas step faster.
                 PartAnimator.walk(body, stride: TimeInterval(min(max(0.65 / walk.speed, 0.4), 1.0)))
                 rowNode.addChildNode(llama)
-                record.llama = MovingEntity(node: llama, x: walk.startX, width: 0.9)
+                record.llama = MovingEntity(node: llama, x: walk.startX, width: level == .amazon ? 1.0 : 0.9)
             }
             
         case .incaStone(let boulders, let coinXs):
@@ -773,7 +773,7 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
             if let llama = currentRow.llama, abs(playerWorldX - llama.x) < llama.width * 0.5 + 0.25 {
                 // Hit on the side the llama came from, so the player falls over toward the other side.
                 knockOver(toward: llama.x < playerWorldX ? 1 : -1)
-                triggerGameOver(.llamaKick)
+                triggerGameOver(level == .amazon ? .jaguarPounce : .llamaKick)
                 return
             }
             
@@ -1002,7 +1002,7 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         hop = nil
         queuedHop = nil
         switch reason {
-        case .trafficHit, .trainHit: SoundPlayer.shared.play(.hit)
+        case .trafficHit, .trainHit, .jaguarPounce: SoundPlayer.shared.play(.hit)
         case .llamaKick: SoundPlayer.shared.play(.kick)
         case .drowned, .driftedOffScreen: SoundPlayer.shared.play(.splash)
         case .condorSnatch: break // the screech already played as it grabbed the player
