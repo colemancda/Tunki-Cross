@@ -45,6 +45,7 @@ enum LossReason: Equatable {
     case driftedOffScreen
     case condorSnatch
     case llamaKick
+    case trainHit
     
     var title: String {
         switch self {
@@ -53,6 +54,7 @@ enum LossReason: Equatable {
         case .driftedOffScreen: return "SWEPT AWAY!"
         case .condorSnatch: return "SNATCHED BY AN ANDEAN CONDOR!"
         case .llamaKick: return "KICKED BY A LLAMA!"
+        case .trainHit: return "HIT BY THE TRAIN!"
         }
     }
 }
@@ -75,9 +77,22 @@ struct LogSpawn {
     let length: Int
 }
 
+/// A railway row: every `period` seconds the signal flashes for `warning` seconds, then a train
+/// crosses the whole lane at `speed`. `phase` is how far into its cycle the row starts.
+struct TrainSchedule {
+    let direction: Float
+    let period: Float
+    let phase: Float
+    static let speed: Float = 22
+    static let warning: Float = 1.4
+    /// Locomotive and two carriages, in tiles.
+    static let length: Float = 9
+}
+
 enum LaneType {
     case safeGrass(trees: Set<Int>, coins: Set<Int>, llama: LlamaWalk? = nil)
     case incaStone(boulders: Set<Int>, coins: Set<Int>)
     case dirtRoad(direction: Float, speed: Float, vehicles: [VehicleSpawn])
     case mountainRiver(direction: Float, speed: Float, logs: [LogSpawn])
+    case railway(TrainSchedule)
 }
