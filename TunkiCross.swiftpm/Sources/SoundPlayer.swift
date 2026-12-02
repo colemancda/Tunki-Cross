@@ -1,5 +1,7 @@
 import Observation
+#if canImport(AVFoundation)
 import AVFoundation
+#endif
 import SwiftUI
 
 /// Plays the game's sound effects (Resources/Sounds, from Kenney's CC0 audio packs; the train horn and
@@ -56,7 +58,7 @@ final class SoundPlayer {
         #endif
         for effect in Effect.allCases {
             for name in Self.files(of: effect) {
-                guard let url = Bundle.main.url(forResource: name, withExtension: "m4a") else { continue }
+                guard let url = Bundle.game.url(forResource: name, withExtension: "m4a") else { continue }
                 players[name] = (0..<2).compactMap { _ in
                     let player = try? AVAudioPlayer(contentsOf: url)
                     player?.volume = effect.volume
@@ -81,7 +83,7 @@ final class SoundPlayer {
         music?.stop()
         music = nil
         musicName = name
-        guard let name, let url = Bundle.main.url(forResource: name, withExtension: "m4a"),
+        guard let name, let url = Bundle.game.url(forResource: name, withExtension: "m4a"),
               let player = try? AVAudioPlayer(contentsOf: url) else { return }
         player.numberOfLoops = -1
         player.volume = 0.45
