@@ -5,6 +5,7 @@
 #          Each part becomes one mesh whose origin is the group's pivot, so it can be turned
 #          in the game (wings flap, legs walk, wheels spin).
 #   drop   groups to leave out (substring match).
+#   two_sided_open  true to draw open (unclosed) pieces from both sides, as the GLB does.
 # Every other group is joined into a single "body" mesh. Faces are flat shaded and single sided.
 # Coordinates stay those of the GLB (Y up, model facing +Z, resting on y = 0); prints REPORT lines.
 import bpy, bmesh, sys, json, os
@@ -131,8 +132,8 @@ for mat in bpy.data.materials:
     mat.use_backface_culling = True
 
 # Some closed pieces come inside out (every face wound inward: the male bird's crest, body shell and
-# wing shells), so from outside only their far side shows and they look like holes. A closed piece
-# encloses a negative volume when its faces are wound inward; those pieces are turned out. This runs
+# wing shells) or with some faces turned in (the combi's tires), so from outside their far side shows
+# through and they look like holes. Every closed piece has its faces turned to point out. This runs
 # on the built meshes so mirrored groups are judged as they will be drawn.
 inside_out = 0
 for ob in built:
@@ -155,13 +156,40 @@ for ob in built:
                         stack.append(other)
         if not all(edge.is_manifold for face in piece for edge in face.edges):
             continue
-        volume = sum(face.calc_center_median().dot(face.normal) * face.calc_area() for face in piece) / 3
-        if volume < 0:
-            bmesh.ops.reverse_faces(bm, faces=piece)
-            inside_out += 1
+        before = [face.normal.copy() for face in piece]
+        bmesh.ops.recalc_face_normals(bm, faces=piece)
+        inside_out += sum(1 for face, normal in zip(piece, before) if face.normal.dot(normal) < 0)
     bm.to_mesh(ob.data)
     bm.free()
-print(f'REPORT closed pieces turned right side out {inside_out}')
+print(f'REPORT faces of closed pieces turned to point out {inside_out}')
+
+# Open pieces (the reed boat's curled bow, a car's window trim) have no inside to tell which way
+# they should face, and the GLB draws them from both sides. In models whose config sets
+# "two_sided_open", each gets a back copy of its faces turned the other way, so it shows from both
+# sides here too. Closed pieces stay single sided, and other models are left lean.
+doubled = 0
+for ob in built if config.get('two_sided_open') else []:
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    open_faces = list({face for edge in bm.edges if not edge.is_manifold for face in edge.link_faces})
+    # Grow each open edge's faces out to their whole piece.
+    seen = set(open_faces)
+    stack = list(open_faces)
+    while stack:
+        face = stack.pop()
+        for edge in face.edges:
+            for other in edge.link_faces:
+                if other not in seen:
+                    seen.add(other)
+                    stack.append(other)
+    if seen:
+        copy = bmesh.ops.duplicate(bm, geom=list(seen))
+        back = [g for g in copy['geom'] if isinstance(g, bmesh.types.BMFace)]
+        bmesh.ops.reverse_faces(bm, faces=back)
+        doubled += len(back)
+        bm.to_mesh(ob.data)
+    bm.free()
+print(f'REPORT faces of open pieces given a back side {doubled}')
 
 tris = sum(len(p.vertices) - 2 for ob in built for p in ob.data.polygons)
 print(f'REPORT {name}: {len(built)} nodes, {tris} triangles, {len(bpy.data.materials)} materials')
