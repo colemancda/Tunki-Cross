@@ -341,25 +341,6 @@ final class VoxelAssetFactory {
         return merged.clone()
     }
     
-    /// Raised stone ledge past the playable edge, built from a few boxes so every row stays cheap to draw.
-    /// `step` (0, 1 or 2) varies the ledge height from row to row.
-    func makeCliff(side: Float, step: Int) -> SCNNode {
-        let key = "cliff_\(step)"
-        if let cached = templateCache[key] {
-            let node = cached.clone()
-            node.position.x = side * 9.5
-            return node
-        }
-        let root = SCNNode()
-        let h = 0.62 + Float(step) * 0.14
-        root.addChildNode(box(w: 5.6, h: CGFloat(h), l: 1, hex: 0x8A8A86, y: h / 2))
-        root.addChildNode(box(w: 5.6, h: 0.1, l: 1, hex: 0x6E9B3A, y: h + 0.05))
-        templateCache[key] = root
-        let node = root.clone()
-        node.position.x = side * 9.5
-        return node
-    }
-
     func makeCoin() -> SCNNode {
         return node(named: "inti_coin") {
             let root = SCNNode()
