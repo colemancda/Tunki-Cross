@@ -51,7 +51,7 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         GameLevel(rawValue: UserDefaults.standard.string(forKey: "tunki_level") ?? "") ?? .andes
     
     private let cameraNode = SCNNode()
-    /// Carries the sun along with the camera so the shadow map only covers what is on screen.
+    /// Carries the sun along with the camera.
     private let lightFollowNode = SCNNode()
     private var tunkiNode = SCNNode()
     private var levelGen = LevelGenerator()
@@ -134,14 +134,8 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         let sunLight = SCNLight()
         sunLight.type = .directional
         sunLight.intensity = 1150
-        sunLight.castsShadow = true
-        sunLight.shadowMode = .deferred
-        sunLight.shadowSampleCount = 4
-        sunLight.automaticallyAdjustsShadowProjection = false
-        sunLight.orthographicScale = 12
-        sunLight.shadowMapSize = CGSize(width: 2048, height: 2048)
-        sunLight.zNear = 1
-        sunLight.zFar = 60
+        // No shadows: the blocky models read clearly without them, and the game runs lighter.
+        sunLight.castsShadow = false
         let sunNode = SCNNode()
         sunNode.light = sunLight
         sunNode.eulerAngles = SCNVector3(-Float.pi / 3, Float.pi / 5, 0)
