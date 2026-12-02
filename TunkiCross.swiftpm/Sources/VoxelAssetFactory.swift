@@ -871,12 +871,14 @@ final class VoxelAssetFactory {
         let root = SCNNode()
         let sleeper = SCNBox(width: 0.2, height: 0.05, length: 0.78, chamferRadius: 0)
         sleeper.materials = [material(hex: 0x5D4037)]
-        for i in 0..<60 {
+        // Out to the ends of the row, like the ground under them.
+        let half = LevelGenerator.worldHalfWidth
+        for i in 0..<Int(2 * half / 0.6) {
             let n = SCNNode(geometry: sleeper)
-            n.position = SCNVector3(-18 + Float(i) * 0.6, 0.025, 0)
+            n.position = SCNVector3(-half + Float(i) * 0.6, 0.025, 0)
             root.addChildNode(n)
         }
-        let rail = SCNBox(width: 36, height: 0.07, length: 0.07, chamferRadius: 0)
+        let rail = SCNBox(width: CGFloat(2 * half), height: 0.07, length: 0.07, chamferRadius: 0)
         rail.materials = [material(hex: 0x9AA0A6, metalness: 0.7, roughness: 0.4)]
         for z: Float in [-0.24, 0.24] {
             let n = SCNNode(geometry: rail)
