@@ -23,6 +23,7 @@ struct ContentView: View {
 
     @StateObject private var controller = GameSceneController()
     @StateObject private var inputRouter = InputRouter()
+    @ObservedObject private var gameCenter = GameCenter.shared
     
     var body: some View {
         ZStack {
@@ -114,6 +115,7 @@ struct ContentView: View {
                         .padding(.vertical, 6)
                         .background(Color.black.opacity(0.45))
                         .clipShape(Capsule())
+                        leaderboardButton
                         Text("Tap, Swipe, WASD / Arrows, or Gamepad to Hop")
                             .font(.system(size: 15, weight: .bold, design: .rounded))
                             .foregroundColor(.white)
@@ -141,6 +143,8 @@ struct ContentView: View {
                                 .clipShape(Capsule())
                         }
                         .keyboardShortcut(.space, modifiers: [])
+                        
+                        leaderboardButton
                     }
                     .padding(24)
                     .background(Color.black.opacity(0.72))
@@ -172,9 +176,27 @@ struct ContentView: View {
             .opacity(0.001)
         }
         .onAppear {
+            gameCenter.authenticate()
             inputRouter.onHop = { direction in
                 controller.handleHop(direction)
             }
+        }
+    }
+    
+    /// Opens the Game Center leaderboard; hidden until the player is signed in.
+    @ViewBuilder
+    private var leaderboardButton: some View {
+        if gameCenter.isAuthenticated {
+            Button(action: { gameCenter.showLeaderboard() }) {
+                Label("LEADERBOARD", systemImage: "trophy.fill")
+                    .font(.system(size: 15, weight: .black, design: .rounded))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    .background(Color.orange)
+                    .clipShape(Capsule())
+            }
+            .buttonStyle(.plain)
         }
     }
 }
