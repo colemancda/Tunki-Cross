@@ -19,9 +19,10 @@ struct LevelGenerator {
     mutating func generateRow(z: Int) -> LaneType {
         if DebugOptions.featureTest && (4...8).contains(z) {
             switch z {
-            case 4: return makePasture(difficulty: 0)
+            case 4: return makePasture(difficulty: 0, startX: -1)
             case 5: return makeMountainRiver(difficulty: 0)
-            case 6: return makeIncaStone(z: z)
+            // No Inca stone in the jungle; a grass row stands in for it.
+            case 6: return level == .amazon ? makeSafeGrass(z: z, mix: level.stretches[0]) : makeIncaStone(z: z)
             case 7: return makeDirtRoad(difficulty: 1)
             default: return makeRailway(difficulty: 0)
             }
@@ -91,16 +92,18 @@ struct LevelGenerator {
         return .safeGrass(trees: trees, coins: coins)
     }
     
-    private mutating func makePasture(difficulty: Float) -> LaneType {
+    /// An open row with the level's animal walking across it, from `startX` or a random place on screen.
+    private mutating func makePasture(difficulty: Float, startX: Float? = nil) -> LaneType {
         var coins = Set<Int>()
         for x in -Self.halfWidth...Self.halfWidth where Int.random(in: 0..<100) < 8 {
             coins.insert(x)
         }
-        let llama = !level.hasWalkingAnimals ? nil : LlamaWalk(
+        let walker = level.walker
+        let llama = LlamaWalk(
             direction: Bool.random() ? 1.0 : -1.0,
-            speed: Float.random(in: 1.3...2.0) + difficulty * 1.2,
+            speed: Float.random(in: walker.speeds) + difficulty * (walker == .seaLion ? 0.6 : 1.2),
             // Start inside the play area so the llama is on screen when the row appears.
-            startX: Float.random(in: -Float(Self.halfWidth - 1)...Float(Self.halfWidth - 1))
+            startX: startX ?? Float.random(in: -Float(Self.halfWidth - 1)...Float(Self.halfWidth - 1))
         )
         previousSafeOpenTiles = Set(-Self.halfWidth...Self.halfWidth)
         return .safeGrass(trees: [], coins: coins, llama: llama)
@@ -123,6 +126,11 @@ struct LevelGenerator {
             for forcedX in previousSafeOpenTiles.shuffled().prefix(4) {
                 boulders.remove(forcedX)
             }
+        }
+        
+        // Cusco's stone rows have walls but no lone boulders.
+        if level == .cusco {
+            boulders = boulders.filter { boulders.contains($0 - 1) || boulders.contains($0 + 1) }
         }
         
         previousSafeOpenTiles = Set(-Self.halfWidth...Self.halfWidth).subtracting(boulders)
