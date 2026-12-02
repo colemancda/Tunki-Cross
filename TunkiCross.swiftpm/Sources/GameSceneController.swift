@@ -241,6 +241,7 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         
         if gameState == .ready {
             gameState = .playing
+            GameCenter.shared.started(level: level, character: character)
         }
         
         if isHopping {
@@ -308,7 +309,7 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         if targetZ > maxZReached {
             maxZReached = targetZ
             score = maxZReached
-            GameCenter.shared.reached(rows: score)
+            GameCenter.shared.reached(rows: score, in: level)
         }
         
         // Ensure forward rows exist and prune old rows behind camera
@@ -1084,6 +1085,8 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         switch reason {
         case .llamaKick: GameCenter.shared.unlock(.llamaDrama)
         case .condorSnatch: GameCenter.shared.unlock(.condorSnack)
+        case .trainHit: GameCenter.shared.unlock(.wrongSideOfTheTracks)
+        case .jaguarPounce: GameCenter.shared.unlock(.jaguarBait)
         default: break
         }
     }
