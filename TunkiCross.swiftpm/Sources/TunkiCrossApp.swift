@@ -74,6 +74,25 @@ struct ContentView: View {
                             .font(.system(size: 40, weight: .black, design: .rounded))
                             .foregroundColor(.orange)
                             .shadow(color: .black, radius: 2, x: 2, y: 2)
+                        HStack(spacing: 14) {
+                            Button { controller.selectCharacter(controller.character.cycled(by: -1)) } label: {
+                                Image(systemName: "chevron.left.circle.fill").font(.system(size: 30))
+                            }
+                            .keyboardShortcut("q", modifiers: [])
+                            Text(controller.character.displayName)
+                                .font(.system(size: 20, weight: .heavy, design: .rounded))
+                                .foregroundColor(.white)
+                                .frame(minWidth: 180)
+                            Button { controller.selectCharacter(controller.character.cycled(by: 1)) } label: {
+                                Image(systemName: "chevron.right.circle.fill").font(.system(size: 30))
+                            }
+                            .keyboardShortcut("e", modifiers: [])
+                        }
+                        .foregroundColor(.orange)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Color.black.opacity(0.45))
+                        .clipShape(Capsule())
                         Text("Tap, Swipe, WASD / Arrows, or Gamepad to Hop")
                             .font(.system(size: 15, weight: .bold, design: .rounded))
                             .foregroundColor(.white)
