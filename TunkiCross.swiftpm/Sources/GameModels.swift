@@ -7,6 +7,32 @@ enum HopDirection {
     case right
 }
 
+/// The animals the player can hop as; raw values are the model file names.
+enum PlayableCharacter: String, CaseIterable, Identifiable {
+    case tunkiMale = "tunki_male"
+    case tunkiFemale = "tunki_female"
+    case spectacledBear = "spectacled_bear"
+    case capybara = "capybara"
+    
+    var id: String { rawValue }
+    
+    var displayName: String {
+        switch self {
+        case .tunkiMale: return "Tunki"
+        case .tunkiFemale: return "Tunki Hen"
+        case .spectacledBear: return "Spectacled Bear"
+        case .capybara: return "Capybara"
+        }
+    }
+    
+    /// The next or previous character in the picker, wrapping around.
+    func cycled(by step: Int) -> PlayableCharacter {
+        let all = Self.allCases
+        let i = all.firstIndex(of: self)!
+        return all[(i + step % all.count + all.count) % all.count]
+    }
+}
+
 enum GameState: Equatable {
     case ready
     case playing
