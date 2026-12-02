@@ -4,6 +4,8 @@ struct LevelGenerator {
     static let halfWidth = 6 // Playable X range: -6...6
     /// Traffic and logs loop over -laneHalfSpan...laneHalfSpan, wide enough to wrap off-screen on wide displays.
     static let laneHalfSpan: Float = 18
+    /// The level being played; it decides the mix of rows.
+    var level: GameLevel = .andes
     private var previousRiverDirection: Float = 1.0
     private var previousSafeOpenTiles: Set<Int> = Set(-6...6)
     
@@ -34,18 +36,20 @@ struct LevelGenerator {
         }
         
         let difficulty = min(Float(z) / 140.0, 1.0)
-        let biomePhase = (z / 35) % 3 // 0 = Cloud Forest, 1 = Highway & River, 2 = Inca Ruins
+        // The level's stretches take turns, 35 rows each (in the Andes: cloud forest, highway and
+        // river, Inca ruins).
+        let stretches = level.stretches
+        let mix = stretches[(z / 35) % stretches.count]
         
         // Shares in percent. Early rows lean safe; the safe share shrinks as the run goes on and
         // hazards take its place. Railways start a little way in and grow more common.
-        let safeShare = [45, 22, 35][biomePhase] + Int((1 - difficulty) * 18)
-        let railShare = z < 12 ? 0 : 6 + Int(difficulty * 8)
-        let roadPartOfRest: Float = [0.6, 0.55, 0.62][biomePhase]
-        let roadShare = Int(Float(100 - safeShare - railShare) * roadPartOfRest)
+        let safeShare = mix.safe + Int((1 - difficulty) * 18)
+        let railShare = z < 12 ? 0 : Int((Float(6) + difficulty * 8) * mix.rail)
+        let roadShare = Int(Float(100 - safeShare - railShare) * mix.road)
         
         let roll = Int.random(in: 0..<100)
         if roll < safeShare {
-            return biomePhase == 2 ? makeIncaStone(z: z) : makeSafeGrass(z: z)
+            return Int.random(in: 0..<100) < mix.stone ? makeIncaStone(z: z) : makeSafeGrass(z: z, mix: mix)
         } else if roll < safeShare + railShare {
             return makeRailway(difficulty: difficulty)
         } else if roll < safeShare + railShare + roadShare {
@@ -55,9 +59,9 @@ struct LevelGenerator {
         }
     }
     
-    private mutating func makeSafeGrass(z: Int) -> LaneType {
+    private mutating func makeSafeGrass(z: Int, mix: GameLevel.RowMix) -> LaneType {
         // Some grass rows past the opening are open pastures with a llama walking across.
-        if z >= 8 && Int.random(in: 0..<100) < 22 {
+        if z >= 8 && Int.random(in: 0..<100) < mix.pasture {
             return makePasture(difficulty: min(Float(z) / 140.0, 1.0))
         }
         
@@ -65,7 +69,7 @@ struct LevelGenerator {
         var coins = Set<Int>()
         
         for x in -Self.halfWidth...Self.halfWidth {
-            if Int.random(in: 0..<100) < 24 {
+            if Int.random(in: 0..<100) < mix.scenery {
                 trees.insert(x)
             } else if Int.random(in: 0..<100) < 10 {
                 coins.insert(x)
