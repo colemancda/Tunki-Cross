@@ -9,11 +9,11 @@ struct LevelGenerator {
     /// The level being played; it decides the mix of rows.
     var level: GameLevel = .andes
     private var previousRiverDirection: Float = 1.0
-    private var previousSafeOpenTiles: Set<Int> = Set(-6...6)
+    private var previousSafeOpenTiles: Set<Int> = Set(-Self.halfWidth...Self.halfWidth)
     
     mutating func reset() {
         previousRiverDirection = 1.0
-        previousSafeOpenTiles = Set(-6...6)
+        previousSafeOpenTiles = Set(-Self.halfWidth...Self.halfWidth)
     }
     
     mutating func generateRow(z: Int) -> LaneType {
@@ -33,7 +33,7 @@ struct LevelGenerator {
             if z == 0 {
                 trees = [-6, -5, 5, 6]
             }
-            previousSafeOpenTiles = Set(-6...6).subtracting(trees)
+            previousSafeOpenTiles = Set(-Self.halfWidth...Self.halfWidth).subtracting(trees)
             return .safeGrass(trees: trees, coins: [])
         }
         
@@ -96,7 +96,7 @@ struct LevelGenerator {
         for x in -Self.halfWidth...Self.halfWidth where Int.random(in: 0..<100) < 8 {
             coins.insert(x)
         }
-        let llama = LlamaWalk(
+        let llama = !level.hasWalkingAnimals ? nil : LlamaWalk(
             direction: Bool.random() ? 1.0 : -1.0,
             speed: Float.random(in: 1.3...2.0) + difficulty * 1.2,
             // Start inside the play area so the llama is on screen when the row appears.
