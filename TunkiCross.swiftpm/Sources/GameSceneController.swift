@@ -47,6 +47,8 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
     @Published var gameState: GameState = .ready
     @Published private(set) var character: PlayableCharacter =
         PlayableCharacter(rawValue: UserDefaults.standard.string(forKey: "tunki_character") ?? "") ?? .tunkiMale
+    @Published private(set) var level: GameLevel =
+        GameLevel(rawValue: UserDefaults.standard.string(forKey: "tunki_level") ?? "") ?? .andes
     
     private let cameraNode = SCNNode()
     /// Carries the sun along with the camera so the shadow map only covers what is on screen.
@@ -110,8 +112,6 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
     }
     
     private func setupEnvironment() {
-        scene.background.contents = PlatformColor(red: 0.62, green: 0.84, blue: 0.94, alpha: 1.0)
-        scene.fogColor = PlatformColor(red: 0.62, green: 0.84, blue: 0.94, alpha: 1.0)
         scene.fogStartDistance = 20
         scene.fogEndDistance = 30
         
@@ -164,6 +164,10 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         scene.rootNode.childNode(withName: "activeCondor", recursively: false)?.removeFromParentNode()
         
         levelGen.reset()
+        levelGen.level = level
+        let sky = Self.color(level.palette.sky)
+        scene.background.contents = sky
+        scene.fogColor = sky
         playerGridX = 0
         playerGridZ = 0
         playerWorldX = 0
@@ -189,7 +193,20 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         }
     }
     
-    // MARK: - Character Picker
+    // MARK: - Level & Character Pickers
+    
+    /// Switches to another level and builds its world; only on the title screen.
+    func selectLevel(_ next: GameLevel) {
+        guard gameState == .ready, !condorAttacking, next != level else { return }
+        level = next
+        UserDefaults.standard.set(next.rawValue, forKey: "tunki_level")
+        resetGame()
+    }
+    
+    private static func color(_ hex: UInt32) -> PlatformColor {
+        PlatformColor(red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
+                      blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+    }
     
     /// Switches the player model; only before a run starts or after it ends.
     func selectCharacter(_ next: PlayableCharacter) {
@@ -410,17 +427,18 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         
         // Ground strip, running on past the playable edge; nothing marks the edge itself.
         let groundHex: UInt32
+        let palette = level.palette
         switch lane {
         case .safeGrass:
-            groundHex = (z % 2 == 0) ? 0x7CB342 : 0x689F38
+            groundHex = (z % 2 == 0) ? palette.ground.0 : palette.ground.1
         case .incaStone:
-            groundHex = (z % 2 == 0) ? 0x9E9E9E : 0x8D8D8D
+            groundHex = (z % 2 == 0) ? palette.stone.0 : palette.stone.1
         case .dirtRoad:
-            groundHex = 0x8D6E63
+            groundHex = palette.road
         case .mountainRiver:
-            groundHex = 0x29B6F6
+            groundHex = palette.water
         case .railway:
-            groundHex = 0x6D6259
+            groundHex = palette.railway
         }
         
         let stripGeom = SCNBox(width: 27, height: 0.3, length: 1.0, chamferRadius: 0)
@@ -432,16 +450,19 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         switch lane {
         case .safeGrass(let trees, let coinXs, let walk):
             // Trees in neighbouring tiles grow together into one big tree across both; a lone tree
-            // gets a random height. Every tile under a tree still blocks on its own.
-            for (x, tiles) in Self.treeClumps(trees) {
-                let tree = factory.makeTree()
+            // gets a random height. Other scenery (cactus, reeds) stands one to a tile. Every tile
+            // under scenery still blocks on its own.
+            let scenery = level.scenery
+            let clumps = scenery.mergesNeighbours ? Self.treeClumps(trees) : trees.sorted().map { ($0, 1) }
+            for (x, tiles) in clumps {
+                let tree = factory.makeScenery(scenery)
                 if tiles == 2 {
                     tree.position = SCNVector3(Float(x) + 0.5, 0, 0)
                     // Short enough that a player one row behind it stays in view.
-                    tree.scale = SCNVector3(1.85, 1.6, 1.1)
+                    tree.scale = SCNVector3(1.85, scenery == .cloudForestTree ? 1.6 : 1.25, 1.1)
                 } else {
                     tree.position = SCNVector3(Float(x), 0, 0)
-                    tree.scale = SCNVector3(1, Float.random(in: 1.15...1.6), 1)
+                    tree.scale = SCNVector3(1, scenery == .cloudForestTree ? Float.random(in: 1.15...1.6) : Float.random(in: 0.9...1.15), 1)
                 }
                 tree.eulerAngles.y = Bool.random() ? 0 : .pi
                 rowNode.addChildNode(tree)
