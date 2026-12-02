@@ -133,6 +133,8 @@ final class VoxelAssetFactory {
             Rider(model: "passenger_woman", seatY: 1.90, seatZ: -2.24, anchorY: 1.48, anchorZ: -0.8),
         ]),
         "combi_bus": ModelFit(axis: .x, size: 2.7, laneSquash: 0.66, yaw: .pi / 2),
+        // Locomotive and two carriages, as long as the train the game moves; narrowed to about 0.9 tiles.
+        "train": ModelFit(axis: .x, size: TrainSchedule.length, laneSquash: 0.75, yaw: .pi / 2),
     ]
 
     /// Re-parents the model under a turn and a holder that scales and grounds it (bottom-center at origin).
