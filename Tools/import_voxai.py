@@ -40,6 +40,19 @@ for o in all_meshes:
             flipped += 1
     bm.to_mesh(o.data)
     bm.free()
+# Open shells (reed bundles and bands wrapped round a hull, wheel rim rings) sometimes come with every
+# face turned in toward their own center; those faces would be culled from outside, so they are turned
+# out. Closed meshes and shells with mixed facing are left as they are.
+for o in all_meshes:
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    if bm.faces and any(not e.is_manifold for e in bm.edges):
+        own_center = sum((v.co for v in bm.verts), Vector()) / len(bm.verts)
+        if all(f.normal.dot(f.calc_center_median() - own_center) < -1e-6 for f in bm.faces):
+            bmesh.ops.reverse_faces(bm, faces=bm.faces[:])
+            flipped += len(bm.faces)
+            bm.to_mesh(o.data)
+    bm.free()
 degenerate = 0
 for o in all_meshes:
     bm = bmesh.new()
@@ -49,7 +62,7 @@ for o in all_meshes:
     bmesh.ops.delete(bm, geom=bad, context='FACES_ONLY')
     bm.to_mesh(o.data)
     bm.free()
-print(f'REPORT flat faces turned outward {flipped}, zero-area faces removed {degenerate}')
+print(f'REPORT faces turned outward {flipped}, zero-area faces removed {degenerate}')
 scene_root = [o for o in bpy.context.scene.objects if o.parent is None]
 if len(scene_root) != 1:
     raise SystemExit(f'expected one root node, found {len(scene_root)}')
