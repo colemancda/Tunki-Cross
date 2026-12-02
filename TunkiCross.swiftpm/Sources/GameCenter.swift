@@ -19,6 +19,16 @@ final class GameCenter: ObservableObject {
         case intiTreasure = "inti_treasure"
         case llamaDrama = "llama_drama"
         case condorSnack = "condor_snack"
+        case highlandHopper = "highland_hopper"
+        case jungleTrek = "jungle_trek"
+        case desertCrossing = "desert_crossing"
+        case reedIslander = "reed_islander"
+        case navelOfTheWorld = "navel_of_the_world"
+        case worldTraveler = "world_traveler"
+        case fullMenagerie = "full_menagerie"
+        case incaGold = "inca_gold"
+        case wrongSideOfTheTracks = "wrong_side_of_the_tracks"
+        case jaguarBait = "jaguar_bait"
 
         var id: String { "com.colemancda.tunkicross." + rawValue }
     }
@@ -28,8 +38,27 @@ final class GameCenter: ObservableObject {
         (10, .firstSteps), (50, .onTheRoad), (100, .andeanExplorer), (250, .summit)
     ]
 
-    /// Coins collected over all runs for Inti Treasure.
-    static let coinGoal = 100
+    /// Rows one run has to reach in a level for that level's achievement.
+    static let levelRowGoal = 50
+
+    /// The achievement for crossing `levelRowGoal` rows in each level.
+    static func achievement(for level: GameLevel) -> Achievement {
+        switch level {
+        case .andes: return .highlandHopper
+        case .amazon: return .jungleTrek
+        case .coastalDesert: return .desertCrossing
+        case .titicaca: return .reedIslander
+        case .cusco: return .navelOfTheWorld
+        }
+    }
+
+    /// Lifetime coin totals for the coin achievements.
+    static let coinGoals: [(coins: Int, achievement: Achievement)] = [(100, .intiTreasure), (500, .incaGold)]
+
+    /// Where the levels and characters the player has started a run with are remembered, for World
+    /// Traveler and Full Menagerie. Kept on the device even when not signed in, so progress counts later.
+    private static let levelsPlayedKey = "tunki_levels_played"
+    private static let charactersPlayedKey = "tunki_characters_played"
 
     @Published private(set) var isAuthenticated = false
 
@@ -54,6 +83,7 @@ final class GameCenter: ObservableObject {
                 self.isAuthenticated = GKLocalPlayer.local.isAuthenticated
                 if self.isAuthenticated {
                     await self.loadCompleted()
+                    self.reportCollections()
                 } else if let error {
                     print("Game Center unavailable: \(error.localizedDescription)")
                 }
@@ -97,17 +127,63 @@ final class GameCenter: ObservableObject {
         }
     }
 
-    /// Unlocks every distance achievement up to `rows`.
-    func reached(rows: Int) {
+    /// Unlocks every distance achievement up to `rows`, and the level's own one at `levelRowGoal`.
+    func reached(rows: Int, in level: GameLevel) {
         for milestone in Self.rowMilestones where rows >= milestone.rows {
             unlock(milestone.achievement)
         }
+        if rows >= Self.levelRowGoal {
+            unlock(Self.achievement(for: level))
+        }
     }
 
-    /// Records progress toward Inti Treasure from the player's lifetime coin total.
+    /// Unlocks the coin achievements the player's lifetime coin total has reached.
     func collected(totalCoins: Int) {
-        if totalCoins >= Self.coinGoal {
-            unlock(.intiTreasure)
+        for goal in Self.coinGoals where totalCoins >= goal.coins {
+            unlock(goal.achievement)
+        }
+    }
+
+    /// Remembers that a run started in `level` as `character`, and reports how far World Traveler
+    /// and Full Menagerie have got.
+    func started(level: GameLevel, character: PlayableCharacter) {
+        let levelsAdded = Self.remember(level.rawValue, under: Self.levelsPlayedKey)
+        let charactersAdded = Self.remember(character.rawValue, under: Self.charactersPlayedKey)
+        if levelsAdded || charactersAdded {
+            reportCollections()
+        }
+    }
+
+    /// Adds `value` to the set stored under `key`; true if it was new.
+    private static func remember(_ value: String, under key: String) -> Bool {
+        var stored = Set(UserDefaults.standard.stringArray(forKey: key) ?? [])
+        guard stored.insert(value).inserted else { return false }
+        UserDefaults.standard.set(stored.sorted(), forKey: key)
+        return true
+    }
+
+    /// Sends World Traveler and Full Menagerie progress from what is stored on the device.
+    private func reportCollections() {
+        let levels = Set(UserDefaults.standard.stringArray(forKey: Self.levelsPlayedKey) ?? [])
+        let characters = Set(UserDefaults.standard.stringArray(forKey: Self.charactersPlayedKey) ?? [])
+        report(.worldTraveler, done: GameLevel.allCases.filter { levels.contains($0.rawValue) }.count,
+               of: GameLevel.allCases.count)
+        report(.fullMenagerie, done: PlayableCharacter.allCases.filter { characters.contains($0.rawValue) }.count,
+               of: PlayableCharacter.allCases.count)
+    }
+
+    /// Reports `done` out of `total` steps toward `achievement`, unlocking it once all are done.
+    private func report(_ achievement: Achievement, done: Int, of total: Int) {
+        guard done < total else {
+            unlock(achievement)
+            return
+        }
+        guard isAuthenticated, done > 0, !completed.contains(achievement.id) else { return }
+        let progress = GKAchievement(identifier: achievement.id)
+        progress.percentComplete = Double(done) / Double(total) * 100
+        progress.showsCompletionBanner = false
+        GKAchievement.report([progress]) { error in
+            if let error { print("Achievement \(achievement.rawValue) progress not sent: \(error.localizedDescription)") }
         }
     }
 
