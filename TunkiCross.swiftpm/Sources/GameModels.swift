@@ -88,13 +88,14 @@ enum VehicleKind: CaseIterable {
         }
     }
 
-    static func random() -> VehicleKind {
-        var roll = Int.random(in: 0..<allCases.reduce(0) { $0 + $1.share })
-        for kind in allCases {
+    /// One of `kinds`, picked by their shares.
+    static func random(from kinds: [VehicleKind] = allCases) -> VehicleKind {
+        var roll = Int.random(in: 0..<kinds.reduce(0) { $0 + $1.share })
+        for kind in kinds {
             if roll < kind.share { return kind }
             roll -= kind.share
         }
-        return .mototaxi
+        return kinds[0]
     }
 }
 
