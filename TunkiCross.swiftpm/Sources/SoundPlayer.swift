@@ -1,7 +1,7 @@
 import AVFoundation
 import SwiftUI
 
-/// Plays the game's sound effects (Resources/Sounds, from Kenney's CC0 audio packs).
+/// Plays the game's sound effects (Resources/Sounds, from Kenney's CC0 audio packs) and each level's soundtrack.
 /// Sounds mix with other audio and follow the ring/silent switch; the player can also mute them.
 @MainActor
 final class SoundPlayer: ObservableObject {
@@ -35,6 +35,9 @@ final class SoundPlayer: ObservableObject {
 
     /// Two players per recording, so a sound can start again before it has finished.
     private var players: [String: [AVAudioPlayer]] = [:]
+    /// The level's soundtrack, looping behind the effects, and the file it plays.
+    private var music: AVAudioPlayer?
+    private var musicName: String?
 
     private init() {
         #if os(iOS)
@@ -61,10 +64,31 @@ final class SoundPlayer: ObservableObject {
         player.play()
     }
 
+    /// Loops the soundtrack `name` (an m4a in Sounds) from the start, or stops the music when nil.
+    /// Asking for the track already playing leaves it running.
+    func playMusic(_ name: String?) {
+        guard name != musicName else { return }
+        music?.stop()
+        music = nil
+        musicName = name
+        guard let name, let url = Bundle.main.url(forResource: name, withExtension: "m4a"),
+              let player = try? AVAudioPlayer(contentsOf: url) else { return }
+        player.numberOfLoops = -1
+        player.volume = 0.45
+        player.prepareToPlay()
+        music = player
+        if !isMuted { player.play() }
+    }
+
     func toggleMute() {
         isMuted.toggle()
         UserDefaults.standard.set(isMuted, forKey: "tunki_muted")
-        if !isMuted { play(.click) }
+        if isMuted {
+            music?.pause()
+        } else {
+            music?.play()
+            play(.click)
+        }
     }
 
     private static func files(of effect: Effect) -> [String] {
