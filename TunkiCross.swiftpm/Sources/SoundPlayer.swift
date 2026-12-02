@@ -58,7 +58,7 @@ final class SoundPlayer {
         #endif
         for effect in Effect.allCases {
             for name in Self.files(of: effect) {
-                guard let url = Bundle.game.url(forResource: name, withExtension: "m4a") else { continue }
+                guard let url = Bundle.game.url(forResource: name, withExtension: Self.fileType) else { continue }
                 players[name] = (0..<2).compactMap { _ in
                     let player = try? AVAudioPlayer(contentsOf: url)
                     player?.volume = effect.volume
@@ -76,14 +76,14 @@ final class SoundPlayer {
         player.play()
     }
 
-    /// Loops the soundtrack `name` (an m4a in Sounds) from the start, or stops the music when nil.
+    /// Loops the soundtrack `name` (a recording in Sounds) from the start, or stops the music when nil.
     /// Asking for the track already playing leaves it running.
     func playMusic(_ name: String?) {
         guard name != musicName else { return }
         music?.stop()
         music = nil
         musicName = name
-        guard let name, let url = Bundle.game.url(forResource: name, withExtension: "m4a"),
+        guard let name, let url = Bundle.game.url(forResource: name, withExtension: Self.fileType),
               let player = try? AVAudioPlayer(contentsOf: url) else { return }
         player.numberOfLoops = -1
         player.volume = 0.45
@@ -102,6 +102,14 @@ final class SoundPlayer {
             play(.click)
         }
     }
+
+    /// The recordings' format: AAC on Apple platforms, and on Linux, where SDL_mixer can't read AAC, Ogg Vorbis
+    /// copies (Tools/Linux/convert_sounds.sh).
+    #if os(Linux)
+    private static let fileType = "ogg"
+    #else
+    private static let fileType = "m4a"
+    #endif
 
     private static func files(of effect: Effect) -> [String] {
         effect.variants == 1 ? ["sfx_\(effect.rawValue)"] : (1...effect.variants).map { "sfx_\(effect.rawValue)_\($0)" }
