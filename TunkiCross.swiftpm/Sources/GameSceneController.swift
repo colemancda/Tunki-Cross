@@ -217,7 +217,7 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
             yaw = -.pi / 2
         }
         
-        // Check lateral bounds
+        // Invisible barrier: a hop that would leave the playable width is refused.
         guard abs(targetX) <= LevelGenerator.halfWidth else { return }
         
         // Check static obstacles (trees / boulders)
@@ -303,7 +303,7 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         
         let factory = VoxelAssetFactory.shared
         
-        // Build ground strip + out-of-bounds cliff walls
+        // Ground strip, running on past the playable edge; nothing marks the edge itself.
         let groundHex: UInt32
         let groundY: Float
         switch lane {
@@ -326,19 +326,6 @@ final class GameSceneController: NSObject, ObservableObject, SCNSceneRendererDel
         let stripNode = SCNNode(geometry: stripGeom)
         stripNode.position = SCNVector3(0, groundY, 0)
         rowNode.addChildNode(stripNode)
-        
-        // Side border cliffs: plain stone ledges (rows of boulder meshes cost ~150k triangles per row)
-        // Roads and rivers run the full width so traffic and logs can enter and leave the screen.
-        let hasCliffs: Bool
-        switch lane {
-        case .safeGrass(_, _, let walk): hasCliffs = walk == nil  // llamas walk off the edges too
-        case .incaStone: hasCliffs = true
-        case .dirtRoad, .mountainRiver: hasCliffs = false
-        }
-        for side: Float in [-1, 1] where hasCliffs {
-            let step = ((z &* 7 &+ (side > 0 ? 1 : 0)) % 3 + 3) % 3
-            rowNode.addChildNode(factory.makeCliff(side: side, step: step))
-        }
         
         switch lane {
         case .safeGrass(let trees, let coinXs, let walk):
