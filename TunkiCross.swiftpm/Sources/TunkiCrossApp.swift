@@ -11,6 +11,16 @@ struct TunkiCrossApp: App {
 }
 
 struct ContentView: View {
+    /// The game logo (Resources/Images/logo.png), or nil if it is missing from the bundle.
+    private static let logo: Image? = {
+        guard let url = Bundle.main.url(forResource: "logo", withExtension: "png") else { return nil }
+        #if os(macOS)
+        return NSImage(contentsOf: url).map { Image(nsImage: $0) }
+        #else
+        return UIImage(contentsOfFile: url.path).map { Image(uiImage: $0) }
+        #endif
+    }()
+
     @StateObject private var controller = GameSceneController()
     @StateObject private var inputRouter = InputRouter()
     
@@ -70,10 +80,21 @@ struct ContentView: View {
                 
                 if controller.gameState == .ready {
                     VStack(spacing: 8) {
-                        Text("TUNKI CROSS")
-                            .font(.system(size: 40, weight: .black, design: .rounded))
-                            .foregroundColor(.orange)
-                            .shadow(color: .black, radius: 2, x: 2, y: 2)
+                        if let logo = Self.logo {
+                            logo
+                                .resizable()
+                                .interpolation(.high)
+                                .aspectRatio(contentMode: .fit)
+                                .frame(maxWidth: 340)
+                                .padding(.horizontal, 24)
+                                .shadow(color: .black.opacity(0.35), radius: 3, x: 0, y: 3)
+                                .accessibilityLabel("Tunki Cross")
+                        } else {
+                            Text("TUNKI CROSS")
+                                .font(.system(size: 40, weight: .black, design: .rounded))
+                                .foregroundColor(.orange)
+                                .shadow(color: .black, radius: 2, x: 2, y: 2)
+                        }
                         HStack(spacing: 14) {
                             Button { controller.selectCharacter(controller.character.cycled(by: -1)) } label: {
                                 Image(systemName: "chevron.left.circle.fill").font(.system(size: 30))
