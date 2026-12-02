@@ -126,7 +126,9 @@ final class InputRouter: ObservableObject {
     }
 
     private func updateStyle() {
-        if let pad = GCController.controllers().lazy.compactMap(\.extendedGamepad).first {
+        if DebugOptions.forcesTouchStyle {
+            style = .touch
+        } else if let pad = GCController.controllers().lazy.compactMap(\.extendedGamepad).first {
             style = .controller(ControllerGlyphs(pad))
         } else if GCKeyboard.coalesced != nil {
             style = .keyboard
