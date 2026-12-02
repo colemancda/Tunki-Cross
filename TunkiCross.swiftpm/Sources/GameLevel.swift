@@ -53,9 +53,24 @@ enum GameLevel: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Whether an animal walks across the open grass rows: a jaguar in the Amazon, a llama in the
-    /// highlands, and none in the desert.
-    var hasWalkingAnimals: Bool { self != .coastalDesert }
+    /// The animals that cross the open rows.
+    enum Walker {
+        case llama, jaguar, seaLion
+
+        /// Walking speeds in tiles a second, before the run's difficulty adds to them. Sea lions
+        /// lumber along slower than llamas.
+        var speeds: ClosedRange<Float> { self == .seaLion ? 0.7...1.1 : 1.3...2.0 }
+    }
+
+    /// The animal that crosses the open rows: a jaguar in the Amazon, a sea lion on the desert coast,
+    /// and a llama in the highlands.
+    var walker: Walker {
+        switch self {
+        case .amazon: return .jaguar
+        case .coastalDesert: return .seaLion
+        case .andes, .titicaca, .cusco: return .llama
+        }
+    }
 
     /// Whether station wagons may come in taxi yellow; in the jungle they are all white.
     var taxiWagons: Bool { self != .amazon }
@@ -103,10 +118,11 @@ enum GameLevel: String, CaseIterable, Identifiable {
                 RowMix(safe: 26, stone: 0, pasture: 12, scenery: 30, rail: 0, road: 0.2),
             ]
         case .coastalDesert:
-            // Sand and cactus, the busy Panamericana, and only a rare irrigation canal.
+            // Sand and cactus with sea lions lumbering across the beaches, the busy Panamericana, and only a
+            // rare irrigation canal.
             return [
-                RowMix(safe: 36, stone: 15, pasture: 0, scenery: 16, rail: 0.8, road: 0.95),
-                RowMix(safe: 28, stone: 10, pasture: 0, scenery: 14, rail: 1, road: 0.96),
+                RowMix(safe: 36, stone: 15, pasture: 14, scenery: 16, rail: 0.8, road: 0.95),
+                RowMix(safe: 28, stone: 10, pasture: 12, scenery: 14, rail: 1, road: 0.96),
             ]
         case .titicaca:
             // Stretches of lake to cross on floating reeds, between grassy shores with llamas and lakeside roads.
