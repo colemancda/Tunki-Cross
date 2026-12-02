@@ -216,11 +216,15 @@ struct LevelGenerator {
         
         var vehicles: [VehicleSpawn] = []
         var x: Float = 0
+        // Each vehicle is a different kind from the one ahead of it (corolla, hilux, combi, mototaxi).
+        var previous: VehicleKind?
         while x < span {
             var group: [VehicleSpawn] = []
             var end = x
             for _ in 0..<Int.random(in: 1...largestGroup) {
-                let kind = VehicleKind.random(from: level.vehicleShares)
+                let others = level.vehicleShares.filter { $0.kind != previous }
+                let kind = VehicleKind.random(from: others.isEmpty ? level.vehicleShares : others)
+                previous = kind
                 let slot = Float(kind.slot)
                 group.append(VehicleSpawn(startX: end + slot / 2, kind: kind))
                 end += slot + Float.random(in: 0.6...1.6)
@@ -230,6 +234,19 @@ struct LevelGenerator {
             if !vehicles.isEmpty && end + gap > span { break }
             vehicles += group
             x = end + gap
+        }
+        // The road loops, so the last vehicle also follows the first: they must differ too. The last
+        // one becomes a third kind no longer than itself, so the gap before the loop stays whole; if
+        // there is none (a mototaxi, the shortest), it is left out and the new last one is checked.
+        while vehicles.count > 1, let last = vehicles.last, last.kind == vehicles[0].kind {
+            vehicles.removeLast()
+            let ahead = vehicles[vehicles.count - 1].kind
+            let choices = level.vehicleShares.filter {
+                $0.kind != last.kind && $0.kind != ahead && $0.kind.slot <= last.kind.slot
+            }
+            guard !choices.isEmpty else { continue }
+            let kind = VehicleKind.random(from: choices)
+            vehicles.append(VehicleSpawn(startX: last.startX - Float(last.kind.slot - kind.slot) / 2, kind: kind))
         }
         let offset = Float.random(in: 0..<span)
         vehicles = vehicles.map {
