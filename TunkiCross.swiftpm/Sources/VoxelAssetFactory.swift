@@ -622,7 +622,7 @@ final class VoxelAssetFactory {
         holder.scale = SCNVector3(scale, scale, scale)
         holder.position = SCNVector3(x - Float(mn.x + mx.x) / 2 * scale, 2.0 - Float(mn.y) * scale,
                                      -2.75 - Float(mn.z + mx.z) / 2 * scale)
-        holder.eulerAngles.y = Float.random(in: 0..<(2 * .pi))
+        holder.eulerAngles.y = .init(Float.random(in: 0..<(2 * .pi)))  // CGFloat on macOS
         return holder
     }
 
