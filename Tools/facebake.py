@@ -25,34 +25,62 @@ import bpy
 from mathutils import Vector
 
 # ---------------------------------------------------------------- per-face color
-keep = np.unique(T)
-cols = []
-for ti in range(len(T)):
-    a, b, c = (P[t] for t in T[ti])
-    samples = []
-    for w in ((1 / 3, 1 / 3, 1 / 3), (.6, .2, .2), (.2, .6, .2), (.2, .2, .6)):
-        loc = Vector(a * w[0] + b * w[1] + c * w[2])
-        samples.append(sample(ti, loc))
-    samples = np.array(samples)
-    cols.append(np.median(samples, axis=0))
-cols = np.array(cols)
-lab = oklab(cols)
+# Each source triangle gets one solid color. Triangles whose texture spans several palette
+# colors are split (midpoint subdivision, up to 'subdiv' levels) so color edges stay tight.
+W7 = np.array([(1 / 3, 1 / 3, 1 / 3), (.7, .15, .15), (.15, .7, .15), (.15, .15, .7),
+               (.45, .45, .1), (.1, .45, .45), (.45, .1, .45)])
+
+
+def tri_samples(ti, a, b, c):
+    return np.array([sample(ti, Vector(a * w[0] + b * w[1] + c * w[2])) for w in W7])
+
 
 if cfg.get('palette'):
-    pal = np.array([hex_rgb(h) for h in cfg['palette']])
-    lab_p = oklab(pal)
-    labels = np.argmin(((lab[:, None] - lab_p[None]) ** 2).sum(-1), axis=1)
+    lab_p = oklab(np.array([hex_rgb(h) for h in cfg['palette']]))
     out_rgb = np.array([hex_rgb(h) for h in cfg.get('palette_display', cfg['palette'])])
-else:  # k-means
+else:  # k-means over triangle samples
     k = int(cfg.get('k', 6))
+    allc = np.concatenate([tri_samples(ti, *(P[t] for t in T[ti])) for ti in range(len(T))])
+    lab = oklab(allc)
     rng = np.random.default_rng(0)
-    cent = lab[rng.choice(len(lab), k, replace=False)]
+    lab_p = lab[rng.choice(len(lab), k, replace=False)]
     for _ in range(30):
-        labels = np.argmin(((lab[:, None] - cent[None]) ** 2).sum(-1), axis=1)
-        cent = np.array([lab[labels == i].mean(0) if (labels == i).any() else cent[i] for i in range(k)])
-    out_rgb = np.array([np.median(cols[labels == i], axis=0) if (labels == i).any() else [0, 0, 0] for i in range(k)])
+        lb = np.argmin(((lab[:, None] - lab_p[None]) ** 2).sum(-1), axis=1)
+        lab_p = np.array([lab[lb == i].mean(0) if (lb == i).any() else lab_p[i] for i in range(k)])
+    out_rgb = np.array([np.median(allc[lb == i], axis=0) if (lb == i).any() else [0, 0, 0] for i in range(k)])
     print('KMEANS', ['%02X%02X%02X' % tuple(int(round(x * 255)) for x in c) for c in out_rgb],
-          [int((labels == i).sum()) for i in range(k)])
+          [int((lb == i).sum()) for i in range(k)])
+
+
+def classify(rgb):
+    return np.argmin(((oklab(rgb)[:, None] - lab_p[None]) ** 2).sum(-1), axis=1)
+
+
+MAXD = int(cfg.get('subdiv', 2))
+# Colors that look alike (e.g. two blacks) do not justify a split.
+_dl = oklab(np.array(out_rgb, dtype=np.float64))
+GROUP = np.array([int(np.argmax(np.linalg.norm(_dl[:i + 1] - _dl[i], axis=1) < cfg.get('split_tol', 0.12)))
+                  for i in range(len(_dl))])
+newP, newT, labels = [], [], []
+
+
+def emit(ti, a, b, c, depth):
+    lb = classify(tri_samples(ti, a, b, c))
+    vals, cnt = np.unique(lb, return_counts=True)
+    gv, gc = np.unique(GROUP[lb], return_counts=True)
+    if len(gv) == 1 or depth >= MAXD or gc.max() >= 6:
+        base = len(newP); newP.extend([a, b, c]); newT.append((base, base + 1, base + 2))
+        labels.append(int(vals[cnt.argmax()]))
+        return
+    ab, bc, ca = (a + b) / 2, (b + c) / 2, (c + a) / 2
+    for q in ((a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca)):
+        emit(ti, *q, depth + 1)
+
+
+for ti in range(len(T)):
+    emit(ti, *(P[t].copy() for t in T[ti]), 0)
+P = np.array(newP); T = np.array(newT); labels = np.array(labels)
+keep = np.unique(T)
 out_rgb = [tuple(c) for c in out_rgb]
 
 C = P[T].mean(axis=1)  # triangle centroids
@@ -72,7 +100,8 @@ hexes = ['%02X%02X%02X' % tuple(int(round(x * 255)) for x in out_rgb[l]) for l i
 # ---------------------------------------------------------------- parts
 part_of = np.array(['body'] * len(T), dtype=object)
 pivots = {'body': np.zeros(3)}
-w = cfg.get('wings')
+_parts = {q['type']: q for q in cfg.get('parts', [])}
+w = cfg.get('wings', _parts.get('wings'))
 if w:
     xm = w['x_min']
     m = (np.abs(C[:, 0]) >= xm) & (C[:, 1] >= w.get('y_min', -1) * H) & (C[:, 1] <= w.get('y_max', 9) * H)
@@ -83,7 +112,7 @@ if w:
         py = w.get('pivot_y', C[root, 1].mean() / H if root.any() else .5) * H
         pz = C[root, 2].mean() if root.any() else 0
         pivots[side] = np.array([sgn * xm, py, pz])
-lg = cfg.get('legs')
+lg = cfg.get('legs', _parts.get('legs'))
 if lg:
     m = C[:, 1] <= lg['y_max'] * H
     zs = lg.get('z_split', 0.0)
@@ -93,6 +122,27 @@ if lg:
         if sm.any():
             part_of[sm] = nm
             pivots[nm] = np.array([C[sm, 0].mean(), lg['y_max'] * H, C[sm, 2].mean()])
+
+wh = _parts.get('wheels')
+if wh:  # boxes are authored before 'squash'; scale them into the final frame
+    for n, bx in enumerate(wh['boxes']):
+        lo = np.array(bx[:3]) * SQ; hi = np.array(bx[3:]) * SQ
+        sm = np.all((C >= np.minimum(lo, hi)) & (C <= np.maximum(lo, hi)), axis=1) & (part_of == 'body')
+        if wh.get('neutral_only', True):  # tyres/rims only: skip painted bodywork inside the box
+            rgb = np.array([hex_rgb(h) for h in hexes])
+            sm &= (rgb.max(1) - rgb.min(1)) < 0.15
+        if sm.any():
+            nm = 'wheel_%d' % n
+            part_of[sm] = nm
+            vs = P[np.unique(T[sm])]
+            pivots[nm] = (vs.min(0) + vs.max(0)) / 2
+
+# ---------------------------------------------------------------- open windows (drop faces of these colors)
+if cfg.get('open_colors'):
+    oc = set(cfg['open_colors']); ylo = cfg.get('open_y_min', 0) * H
+    for i in range(len(T)):
+        if hexes[i] in oc and C[i, 1] >= ylo:
+            part_of[i] = None
 
 # ---------------------------------------------------------------- build + export (game frame, Y up)
 for ob in list(bpy.data.objects):
