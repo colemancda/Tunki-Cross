@@ -174,7 +174,6 @@ final class VoxelAssetFactory {
         "spectacled_bear": ModelFit(axis: .footprint, size: 0.92),
         "capybara": ModelFit(axis: .footprint, size: 0.88),
         "condor": ModelFit(axis: .x, size: 2.4),
-        "cloud_tree": ModelFit(axis: .footprint, size: 0.95),
         "boulder": ModelFit(axis: .footprint, size: 0.86),
         // One tile long so neighbouring pieces join into a wall; the carved, mossy front faces the camera.
         "inti_coin": ModelFit(axis: .y, size: 0.5, yaw: 0, topAt: 0.62),
@@ -422,14 +421,68 @@ final class VoxelAssetFactory {
         }
     }
     
+    /// How many differently shaped trees are built; each tree picks one.
+    private static let treeVariants = 8
+
     func makeTree() -> SCNNode {
-        return node(named: "cloud_tree") {
-            let root = SCNNode()
-            root.addChildNode(box(w: 0.34, h: 0.65, l: 0.34, hex: 0x5D4037, x: 0, y: 0.325, z: 0))
-            root.addChildNode(box(w: 0.86, h: 0.55, l: 0.86, hex: 0x2E7D32, x: 0, y: 0.85, z: 0))
-            root.addChildNode(box(w: 0.62, h: 0.45, l: 0.62, hex: 0x43A047, x: 0, y: 1.30, z: 0))
-            return root
+        let key = "tree#\(Int.random(in: 0..<Self.treeVariants))"
+        if let cached = templateCache[key] { return cached.clone() }
+        let tree = Self.buildTree(material: { [unowned self] hex in material(hex: hex, roughness: 0.9) })
+        templateCache[key] = tree
+        return tree.clone()
+    }
+
+    /// A simple blocky tree, built here rather than loaded: a square trunk under one to three stacked
+    /// canopy blocks that get smaller toward the top, each with a darker band underneath, and a light
+    /// cap. It stays within its tile.
+    private static func buildTree(material make: (UInt32) -> SCNMaterial) -> SCNNode {
+        var made: [UInt32: SCNMaterial] = [:]
+        func material(_ hex: UInt32) -> SCNMaterial {
+            if let m = made[hex] { return m }
+            let m = make(hex)
+            made[hex] = m
+            return m
         }
+        func block(_ w: Float, _ h: Float, _ l: Float, _ hex: UInt32, at x: Float, _ y: Float, _ z: Float) -> SCNNode {
+            let box = SCNBox(width: CGFloat(w), height: CGFloat(h), length: CGFloat(l), chamferRadius: CGFloat(min(w, h, l) * 0.06))
+            box.chamferSegmentCount = 1
+            box.materials = [material(hex)]
+            let node = SCNNode(geometry: box)
+            node.position = SCNVector3(x, y, z)
+            return node
+        }
+        let greens: [(main: UInt32, shade: UInt32, light: UInt32)] = [
+            (0x4CAF50, 0x2E7D32, 0x81C784),
+            (0x66BB3A, 0x3F8A22, 0x9CCC65),
+            (0x388E3C, 0x1B5E20, 0x66BB6A),
+        ]
+        let green = greens.randomElement()!
+        let root = SCNNode()
+
+        let trunkHeight = Float.random(in: 0.38...0.52)
+        root.addChildNode(block(0.22, trunkHeight, 0.22, 0x6D4C41, at: 0, trunkHeight / 2, 0))
+
+        let tiers = [1, 2, 2, 3].randomElement()!
+        var y = trunkHeight
+        var width = Float.random(in: 0.72...0.82)
+        for tier in 0..<tiers {
+            let h = Float.random(in: 0.3...0.4) * (tier == 0 ? 1.1 : 1)
+            // A darker band at the bottom of each block reads as the shadowed underside.
+            let band = h * 0.22
+            let dx = Float.random(in: -0.03...0.03), dz = Float.random(in: -0.03...0.03)
+            root.addChildNode(block(width - 0.04, band, width - 0.04, green.shade, at: dx, y + band / 2, dz))
+            root.addChildNode(block(width, h - band, width, green.main, at: dx, y + band + (h - band) / 2, dz))
+            y += h
+            width *= Float.random(in: 0.7...0.78)
+        }
+        // A small light cap, off center, catches the sun.
+        let cap = width * 0.9
+        root.addChildNode(block(cap, 0.08, cap, green.light,
+                                at: Float.random(in: -0.04...0.04), y + 0.04, Float.random(in: -0.04...0.04)))
+
+        let tree = root.flattenedClone()
+        tree.castsShadow = true
+        return tree
     }
     
     func makeBoulder() -> SCNNode {
