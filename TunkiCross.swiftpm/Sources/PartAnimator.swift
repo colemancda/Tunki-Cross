@@ -38,6 +38,23 @@ enum PartAnimator {
         animal.runAction(.repeatForever(bob), forKey: actionKey)
     }
 
+    /// Wings beating steadily, one down-and-up stroke every `beat` seconds, raised `lift` radians at
+    /// the top of the stroke; a bird in flight also bobs gently with each beat.
+    static func flap(_ bird: SCNNode, beat: TimeInterval, lift: CGFloat = 0.5, flying: Bool = false) {
+        let half = beat / 2
+        for (name, side) in [("leftWing", CGFloat(1)), ("rightWing", -1)] {
+            part(of: bird, named: name)?.runAction(.repeatForever(.sequence([
+                turn(z: side * lift, over: half), turn(z: -side * lift * 0.6, over: half),
+            ])), forKey: actionKey)
+        }
+        guard flying else { return }
+        if let tail = part(of: bird, named: "tail") {
+            tail.runAction(.repeatForever(.sequence([turn(x: 0.12, over: half), turn(x: -0.08, over: half)])), forKey: actionKey)
+        }
+        let bob = SCNAction.sequence([.moveBy(x: 0, y: 0.08, z: 0, duration: half), .moveBy(x: 0, y: -0.08, z: 0, duration: half)])
+        bird.runAction(.repeatForever(bob), forKey: actionKey)
+    }
+
     /// A sea lion's gallop on land: both front flippers plant and push back together, then both hind
     /// flippers swing forward together; the body surges and rocks, and the head and neck throw forward
     /// with each push to carry its weight along. One stride takes `stride` seconds.
