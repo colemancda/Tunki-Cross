@@ -73,7 +73,7 @@ final class GameCenter: ObservableObject {
     /// Signs the player in to Game Center, showing Apple's sign-in screen if needed. `retry` asks
     /// again after the player turned the sign-in down.
     func authenticate(retry: Bool = false) {
-        guard !started || (retry && !isAuthenticated) else { return }
+        guard !DebugOptions.skipsGameCenter, !started || (retry && !isAuthenticated) else { return }
         started = true
         GKLocalPlayer.local.authenticateHandler = { [weak self] viewController, error in
             Task { @MainActor in
