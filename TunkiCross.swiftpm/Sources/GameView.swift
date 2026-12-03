@@ -13,6 +13,9 @@ enum DebugOptions {
     /// Draw the menus as on a touch screen even with a keyboard or controller connected, for App Store
     /// screenshots taken in a simulator (which reports the Mac's controller).
     static let forcesTouchStyle = ProcessInfo.processInfo.arguments.contains("-TunkiTouchStyle")
+    /// Leave Game Center signed out, so its welcome screen doesn't cover App Store screenshots taken in a
+    /// fresh simulator.
+    static let skipsGameCenter = ProcessInfo.processInfo.arguments.contains("-TunkiNoGameCenter")
     /// The Mac window's first size, e.g. `-TunkiWindowSize 1440x900` for App Store screenshots.
     static let windowSize: CGSize? = {
         let arguments = ProcessInfo.processInfo.arguments
